@@ -4,8 +4,10 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminCustomerController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminServiceController;
+use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Api\V1\Webhooks\FinityPayWebhookController;
 use App\Http\Controllers\ServiceController;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Models\Customer;
 use App\Notifications\DeviceVerificationOtpNotification;
 use App\Notifications\DeviceVerifiedNotification;
@@ -130,5 +132,21 @@ Route::prefix('admininistator')->group(function (): void {
         Route::post('services/{service}/toggle', [AdminServiceController::class, 'toggle'])->name('admin.services.toggle');
         Route::put('services/{service}', [AdminServiceController::class, 'update'])->name('admin.services.update');
         Route::get('services/{service}/preview', [AdminServiceController::class, 'preview'])->name('admin.services.preview');
+
+        // Admin Users Management (SuperAdmin Only)
+        Route::middleware(EnsureSuperAdmin::class)
+            ->prefix('admins')
+            ->name('admin.admins.')
+            ->group(function (): void {
+                Route::get('/', [AdminUserController::class, 'index'])->name('index');
+                Route::get('create', [AdminUserController::class, 'create'])->name('create');
+                Route::post('/', [AdminUserController::class, 'store'])->name('store');
+                Route::get('{admin}', [AdminUserController::class, 'show'])->name('show');
+                Route::get('{admin}/edit', [AdminUserController::class, 'edit'])->name('edit');
+                Route::put('{admin}', [AdminUserController::class, 'update'])->name('update');
+                Route::post('{admin}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('toggle-status');
+                Route::post('{admin}/send-password-reset', [AdminUserController::class, 'sendPasswordReset'])->name('send-password-reset');
+                Route::delete('{admin}', [AdminUserController::class, 'destroy'])->name('destroy');
+            });
     });
 });

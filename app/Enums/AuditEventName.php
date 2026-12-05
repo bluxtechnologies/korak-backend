@@ -31,4 +31,11 @@ enum AuditEventName: string
     case BILL_RECONCILED = 'bill.reconciled';
     case FUNDING_RECONCILED = 'funding.reconciled';
     case WALLET_INTEGRITY_MISMATCH = 'wallet.integrity_mismatch';
+
+    // Admin management events (Doc 12 §2 & Doc 13)
+    case ADMIN_CREATED = 'admin.created';
+    case ADMIN_UPDATED = 'admin.updated';
+    case ADMIN_STATUS_TOGGLED = 'admin.status_toggled';
+    case ADMIN_PASSWORD_RESET_SENT = 'admin.password_reset_sent';
+    case ADMIN_DELETED = 'admin.deleted';
 }

@@ -37,6 +37,9 @@ class AdminFactory extends Factory
         return [
             'username' => $hasFake ? fake()->unique()->userName() : 'admin_'.Str::lower(Str::random(8)),
             'email' => $hasFake ? fake()->unique()->safeEmail() : 'admin_'.Str::lower(Str::random(8)).'@example.com',
+            'first_name' => $hasFake ? fake()->firstName() : 'Admin',
+            'last_name' => $hasFake ? fake()->lastName() : 'User',
+            'phone' => null,
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'role' => AdminRole::Admin,

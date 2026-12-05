@@ -155,7 +155,7 @@ it('redirects unauthenticated guest accessing dashboard to login', function (): 
 });
 
 it('allows authenticated admin to view dashboard and renders sidebar navigation links', function (): void {
-    $admin = Admin::factory()->create([
+    $admin = Admin::factory()->superAdmin()->create([
         'username' => 'superboss',
     ]);
 

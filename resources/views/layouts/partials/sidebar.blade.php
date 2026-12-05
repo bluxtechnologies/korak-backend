@@ -83,12 +83,14 @@
                 </a>
             </li>
 
-            <li class="side-nav-item {{ request()->routeIs('admin.admins*') ? 'active' : '' }}">
-                <a href="{{ Route::has('admin.admins.index') ? route('admin.admins.index') : 'javascript:void(0);' }}" class="side-nav-link {{ request()->routeIs('admin.admins*') ? 'active' : '' }}">
-                    <span class="menu-icon"><i class="ti ti-shield-lock"></i></span>
-                    <span class="menu-text"> Admins </span>
-                </a>
-            </li>
+            @if(auth('admin')->user()?->isSuperAdmin())
+                <li class="side-nav-item {{ request()->routeIs('admin.admins*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.admins.index') }}" class="side-nav-link {{ request()->routeIs('admin.admins*') ? 'active' : '' }}">
+                        <span class="menu-icon"><i class="ti ti-shield-lock"></i></span>
+                        <span class="menu-text"> Admins </span>
+                    </a>
+                </li>
+            @endif
 
             <li class="side-nav-title mt-2">Account</li>
 

@@ -8,6 +8,7 @@ use App\Notifications\AdminResetPasswordNotification;
 use Carbon\Carbon;
 use Database\Factories\AdminFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -16,6 +17,9 @@ use Illuminate\Notifications\Notifiable;
  * @property string $ulid
  * @property string $username
  * @property string $email
+ * @property string|null $first_name
+ * @property string|null $last_name
+ * @property string|null $phone
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property AdminRole $role
@@ -23,6 +27,7 @@ use Illuminate\Notifications\Notifiable;
  * @property string|null $remember_token
  * @property Carbon $created_at
  * @property Carbon $updated_at
+ * @property-read string $full_name
  */
 class Admin extends Authenticatable
 {
@@ -48,6 +53,9 @@ class Admin extends Authenticatable
         'ulid',
         'username',
         'email',
+        'first_name',
+        'last_name',
+        'phone',
         'email_verified_at',
         'password',
         'role',
@@ -77,6 +85,46 @@ class Admin extends Authenticatable
             'role' => AdminRole::class,
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Determine whether this admin holds the Super Admin role.
+     */
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === AdminRole::SuperAdmin;
+    }
+
+    /**
+     * Get the admin's display full name, falling back to username.
+     */
+    public function getFullNameAttribute(): string
+    {
+        $fullName = trim(($this->first_name ?? '').' '.($this->last_name ?? ''));
+
+        return $fullName !== '' ? $fullName : $this->username;
+    }
+
+    /**
+     * Retrieve the model for a bound value by ULID or numeric internal ID.
+     *
+     * @param  mixed  $value
+     * @param  string|null  $field
+     * @return Model|null
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        if ($field !== null) {
+            return $this->where($field, $value)->first();
+        }
+
+        return $this->where('ulid', $value)
+            ->orWhere(function ($query) use ($value): void {
+                if (is_numeric($value)) {
+                    $query->where('id', (int) $value);
+                }
+            })
+            ->first();
     }
 
     /**
