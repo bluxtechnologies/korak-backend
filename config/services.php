@@ -50,4 +50,17 @@ return [
         'timeout' => 25,
     ],
 
+    'sms' => [
+        'driver' => env('SMS_PROVIDER_DRIVER', 'rest_v1'),
+        'base_url' => rtrim((string) env('SMS_PROVIDER_BASE_URL', 'https://hero-sms.com/api/v1'), '/'),
+        'legacy_url' => (string) env('SMS_PROVIDER_LEGACY_URL', 'https://hero-sms.com/stubs/handler_api.php'),
+        'api_key' => env('SMS_PROVIDER_API_KEY'),
+        'allowed_webhook_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('SMS_PROVIDER_WEBHOOK_IPS', '84.32.223.53,185.138.88.87'))))),
+        'fx_rate' => (float) env('SMS_FX_RATE', 1600),
+        'markup_percent' => (float) env('SMS_MARKUP_PERCENT', 25),
+        'flat_fee_ngn' => (float) env('SMS_FLAT_FEE_NGN', 0),
+        'min_price_ngn' => (float) env('SMS_MIN_PRICE_NGN', 100),
+        'timeout' => (int) env('SMS_PROVIDER_TIMEOUT', 25),
+    ],
+
 ];

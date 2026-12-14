@@ -35,7 +35,7 @@ class AdminFactory extends Factory
         $hasFake = function_exists('fake');
 
         return [
-            'username' => $hasFake ? fake()->unique()->userName() : 'admin_'.Str::lower(Str::random(8)),
+            'username' => $hasFake ? Str::replace('.', '_', fake()->unique()->userName()) : 'admin_'.Str::lower(Str::random(8)),
             'email' => $hasFake ? fake()->unique()->safeEmail() : 'admin_'.Str::lower(Str::random(8)).'@example.com',
             'first_name' => $hasFake ? fake()->firstName() : 'Admin',
             'last_name' => $hasFake ? fake()->lastName() : 'User',

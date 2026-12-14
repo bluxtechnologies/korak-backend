@@ -17,13 +17,16 @@ use App\Http\Controllers\Api\V1\Profile\ChangePasswordController;
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
 use App\Http\Controllers\Api\V1\Profile\SecurityActivityController;
 use App\Http\Controllers\Api\V1\Profile\SessionController;
+use App\Http\Controllers\Api\V1\Sms\SmsController;
 use App\Http\Controllers\Api\V1\Support\SupportTicketController;
 use App\Http\Controllers\Api\V1\Wallet\DepositController;
 use App\Http\Controllers\Api\V1\Wallet\FundingController;
 use App\Http\Controllers\Api\V1\Wallet\VirtualAccountController;
 use App\Http\Controllers\Api\V1\Wallet\WalletController;
 use App\Http\Controllers\Api\V1\Webhooks\FinityPayWebhookController;
+use App\Http\Controllers\Api\V1\Webhooks\SmsWebhookController;
 use App\Http\Controllers\ServiceController;
+use App\Http\Middleware\EnsureSmsServiceActive;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
@@ -151,6 +154,34 @@ Route::prefix('v1')
 
         Route::post('webhooks/cofinance', FinityPayWebhookController::class)->name('webhooks.cofinance');
         Route::post('webhooks/finitypay', FinityPayWebhookController::class)->name('webhooks.finitypay');
+        Route::post('webhooks/sms', SmsWebhookController::class)->name('webhooks.sms');
+
+        // Instant Virtual SMS Number Activations
+        Route::prefix('sms')
+            ->name('sms.')
+            ->group(function (): void {
+                Route::middleware(EnsureSmsServiceActive::class)->group(function (): void {
+                    Route::get('countries', [SmsController::class, 'countries'])->name('countries');
+                    Route::get('services', [SmsController::class, 'services'])->name('services');
+                    Route::get('offers', [SmsController::class, 'offers'])->name('offers');
+                    Route::get('operators', [SmsController::class, 'operators'])->name('operators');
+                });
+
+                Route::middleware('auth:customer')->group(function (): void {
+                    Route::middleware(EnsureSmsServiceActive::class)->group(function (): void {
+                        Route::post('activations', [SmsController::class, 'store'])
+                            ->middleware('throttle:transactions')
+                            ->name('activations.store');
+                        Route::post('activations/{reference}/resend', [SmsController::class, 'resend'])->name('activations.resend');
+                        Route::post('activations/{reference}/replace', [SmsController::class, 'replace'])->name('activations.replace');
+                    });
+
+                    Route::get('activations', [SmsController::class, 'index'])->name('activations.index');
+                    Route::get('activations/{reference}', [SmsController::class, 'show'])->name('activations.show');
+                    Route::post('activations/{reference}/finish', [SmsController::class, 'finish'])->name('activations.finish');
+                    Route::post('activations/{reference}/cancel', [SmsController::class, 'cancel'])->name('activations.cancel');
+                });
+            });
 
         // Support Tickets (Customer)
         Route::middleware('auth:customer')

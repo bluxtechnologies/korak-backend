@@ -38,4 +38,10 @@ enum AuditEventName: string
     case ADMIN_STATUS_TOGGLED = 'admin.status_toggled';
     case ADMIN_PASSWORD_RESET_SENT = 'admin.password_reset_sent';
     case ADMIN_DELETED = 'admin.deleted';
+
+    // SMS activation & configuration events
+    case SMS_SETTINGS_UPDATED = 'sms.settings_updated';
+    case SMS_ACTIVATION_PURCHASED = 'sms.activation_purchased';
+    case SMS_ACTIVATION_COMPLETED = 'sms.activation_completed';
+    case SMS_ACTIVATION_CANCELLED = 'sms.activation_cancelled';
 }

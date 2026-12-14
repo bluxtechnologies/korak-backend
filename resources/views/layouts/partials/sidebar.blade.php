@@ -67,6 +67,13 @@
                 </a>
             </li>
 
+            <li class="side-nav-item {{ request()->routeIs('admin.sms*') ? 'active' : '' }}">
+                <a href="{{ route('admin.sms.index') }}" class="side-nav-link {{ request()->routeIs('admin.sms*') ? 'active' : '' }}">
+                    <span class="menu-icon"><i class="ti ti-message-code"></i></span>
+                    <span class="menu-text"> SMS Activations </span>
+                </a>
+            </li>
+
             <li class="side-nav-title mt-2">System & Maintenance</li>
 
             <li class="side-nav-item {{ request()->routeIs('admin.failed-jobs*') ? 'active' : '' }}">

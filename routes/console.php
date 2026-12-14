@@ -31,3 +31,9 @@ Schedule::command('wallet:reconcile')
     ->dailyAt('02:00')
     ->withoutOverlapping()
     ->runInBackground();
+
+// Reconcile open / expired instant SMS activations every 5 minutes
+Schedule::command('sms:reconcile')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();

@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminCustomerController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminServiceController;
+use App\Http\Controllers\Admin\AdminSmsController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Api\V1\Webhooks\FinityPayWebhookController;
 use App\Http\Controllers\ServiceController;
@@ -132,6 +133,16 @@ Route::prefix('admininistator')->group(function (): void {
         Route::post('services/{service}/toggle', [AdminServiceController::class, 'toggle'])->name('admin.services.toggle');
         Route::put('services/{service}', [AdminServiceController::class, 'update'])->name('admin.services.update');
         Route::get('services/{service}/preview', [AdminServiceController::class, 'preview'])->name('admin.services.preview');
+
+        // Instant SMS Verification Management & Provider Configuration
+        Route::prefix('sms')->name('admin.sms.')->group(function (): void {
+            Route::get('/', [AdminSmsController::class, 'index'])->name('index');
+            Route::get('settings', [AdminSmsController::class, 'settings'])->name('settings');
+            Route::put('settings', [AdminSmsController::class, 'updateSettings'])->name('settings.update');
+            Route::post('test-connection', [AdminSmsController::class, 'testConnection'])->name('test-connection');
+            Route::post('{activation}/sync', [AdminSmsController::class, 'sync'])->name('sync');
+            Route::post('{activation}/cancel', [AdminSmsController::class, 'cancel'])->name('cancel');
+        });
 
         // Admin Users Management (SuperAdmin Only)
         Route::middleware(EnsureSuperAdmin::class)
