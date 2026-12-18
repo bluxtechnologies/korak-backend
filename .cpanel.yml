@@ -1,0 +1,6 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/korakdig/backend.korakdigital.com
+    - /usr/bin/rsync -av --exclude='.git/' --exclude='.cpanel.yml' --exclude='.env' --exclude='.env.*' --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' --exclude='public/storage' --exclude='public/build/' ./ $DEPLOYPATH/
+    - PHP_BIN=$(command -v /opt/cpanel/ea-php84/root/usr/bin/php || command -v php) && $PHP_BIN $DEPLOYPATH/artisan migrate --force && $PHP_BIN $DEPLOYPATH/artisan optimize:clear
