@@ -2,6 +2,8 @@
 deployment:
   tasks:
     - export DEPLOYPATH=/home/korakdig/backend.korakdigital.com
-    - tar --exclude='.git' --exclude='.cpanel.yml' --exclude='.env' --exclude='.env.*' --exclude='storage' --exclude='vendor' --exclude='node_modules' --exclude='public/storage' --exclude='public/build' -cf - . | (cd $DEPLOYPATH && tar -xf -)
+    - tar --exclude='.git' --exclude='.cpanel.yml' --exclude='.env' --exclude='.env.*' --exclude='storage' --exclude='vendor' --exclude='node_modules' --exclude='public/storage' --exclude='public/build' -cf - . | (cd $DEPLOYPATH && tar --no-overwrite-dir -xf -)
+    - chmod 755 $DEPLOYPATH $DEPLOYPATH/public
+    - chmod 644 $DEPLOYPATH/.htaccess $DEPLOYPATH/public/.htaccess $DEPLOYPATH/public/index.php
     - rm -f $DEPLOYPATH/bootstrap/cache/*.php
     - if [ -x /opt/cpanel/ea-php84/root/usr/bin/php ]; then PHP_BIN=/opt/cpanel/ea-php84/root/usr/bin/php; elif [ -x /usr/local/bin/php ]; then PHP_BIN=/usr/local/bin/php; else PHP_BIN=php; fi; $PHP_BIN $DEPLOYPATH/artisan migrate --force >> $DEPLOYPATH/storage/logs/cpanel-deploy.log 2>&1 && $PHP_BIN $DEPLOYPATH/artisan optimize:clear >> $DEPLOYPATH/storage/logs/cpanel-deploy.log 2>&1
