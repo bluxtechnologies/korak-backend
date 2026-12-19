@@ -305,10 +305,10 @@ class SmsActivationService
             );
         }
 
-        // If expired without receiving an OTP, try safe expiration & refund
+        // If expired without receiving an OTP, cancel upstream and mark expired without refunding
         if ($activation->expires_at && $activation->expires_at->isPast() && $activation->sms_code === null) {
             try {
-                return $this->cancelAndRefund($activation, forceAdmin: true);
+                return $this->cancel($activation, forceAdmin: true);
             } catch (Throwable) {
                 $activation->update(['status' => SmsActivationStatus::EXPIRED]);
             }
@@ -347,43 +347,6 @@ class SmsActivationService
     }
 
     /**
-     * Replace the assigned phone number before an OTP is received.
-     *
-     * @throws SmsActivationException
-     */
-    public function replaceNumber(SmsActivation $activation): SmsActivation
-    {
-        if (! $activation->status->isOpen() || ! $activation->provider_activation_id || $activation->sms_code !== null) {
-            throw new SmsActivationException(
-                message: 'Number replacement is only allowed while waiting for the first SMS.',
-                errorCode: 'replace_not_allowed',
-                statusCode: 422,
-            );
-        }
-
-        $result = $this->providerManager->driver($activation->provider)
-            ->replaceActivation($activation->provider_activation_id);
-
-        if (($result['status'] ?? 'error') !== 'success' || empty($result['activation'])) {
-            throw new SmsActivationException(
-                message: (string) ($result['message'] ?? 'Unable to replace phone number right now.'),
-                errorCode: (string) ($result['code'] ?? 'replace_failed'),
-                statusCode: 422,
-            );
-        }
-
-        $new = $result['activation'];
-        $activation->update([
-            'provider_activation_id' => (string) $new['provider_activation_id'],
-            'phone_number' => (string) $new['phone_number'],
-            'operator' => $new['operator'] ?? $activation->operator,
-            'expires_at' => ! empty($new['expires_at']) ? Carbon::parse((string) $new['expires_at']) : $activation->expires_at,
-        ]);
-
-        return $activation->fresh() ?? $activation;
-    }
-
-    /**
      * Mark an activation as completed on both provider and Korak.
      *
      * @throws SmsActivationException
@@ -392,7 +355,7 @@ class SmsActivationService
     {
         if ($activation->status === SmsActivationStatus::CANCELLED || $activation->refunded_at !== null) {
             throw new SmsActivationException(
-                message: 'Cannot complete an activation that has already been cancelled or refunded.',
+                message: 'Cannot complete an activation that has already been cancelled.',
                 errorCode: 'activation_already_cancelled',
                 statusCode: 422,
             );
@@ -412,11 +375,11 @@ class SmsActivationService
     }
 
     /**
-     * Cancel an activation upstream and refund the customer's NGN wallet atomically.
+     * Cancel an activation upstream without refunding the customer's NGN wallet.
      *
      * @throws SmsActivationException
      */
-    public function cancelAndRefund(SmsActivation $activation, bool $forceAdmin = false): SmsActivation
+    public function cancel(SmsActivation $activation, bool $forceAdmin = false): SmsActivation
     {
         if (! $activation->status->isOpen() && ! $forceAdmin) {
             throw new SmsActivationException(
@@ -434,15 +397,7 @@ class SmsActivationService
             );
         }
 
-        if ($activation->refunded_at !== null) {
-            throw new SmsActivationException(
-                message: 'This activation has already been refunded.',
-                errorCode: 'already_refunded',
-                statusCode: 422,
-            );
-        }
-
-        // Cancel on provider first (unless admin forces an internal refund after upstream timeout)
+        // Cancel on provider first so upstream float is freed if allowed
         if ($activation->provider_activation_id) {
             $cancelResult = $this->providerManager->driver($activation->provider)
                 ->cancelActivation($activation->provider_activation_id);
@@ -463,39 +418,23 @@ class SmsActivationService
             /** @var SmsActivation $locked */
             $locked = SmsActivation::whereKey($activation->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->refunded_at !== null || $locked->status === SmsActivationStatus::CANCELLED) {
+            if ($locked->status === SmsActivationStatus::CANCELLED) {
                 return $locked;
             }
-
-            $customer = $locked->customer;
-            $wallet = $this->walletService->getOrCreateWallet($customer);
-
-            $this->walletService->credit(
-                wallet: $wallet,
-                amount: $locked->amount_kobo,
-                type: LedgerEntryType::REFUND,
-                description: "Refund: Cancelled SMS Activation [{$locked->service_code}]",
-                reference: "{$locked->reference}-CANCEL-REFUND",
-                metadata: [
-                    'channel' => 'sms_activation_cancel',
-                    'activation_ulid' => $locked->ulid,
-                    'service_code' => $locked->service_code,
-                ],
-            );
 
             $locked->update([
                 'status' => SmsActivationStatus::CANCELLED,
                 'cancelled_at' => now(),
-                'refunded_at' => now(),
             ]);
 
             $this->auditLogger->log(
                 event: AuditEventName::SMS_ACTIVATION_CANCELLED,
-                actor: $customer,
+                actor: $locked->customer,
                 subject: $locked,
                 metadata: [
                     'reference' => $locked->reference,
                     'amount_kobo' => $locked->amount_kobo,
+                    'refunded' => false,
                 ],
             );
 

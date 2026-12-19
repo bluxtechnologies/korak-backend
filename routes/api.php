@@ -173,7 +173,6 @@ Route::prefix('v1')
                             ->middleware('throttle:transactions')
                             ->name('activations.store');
                         Route::post('activations/{reference}/resend', [SmsController::class, 'resend'])->name('activations.resend');
-                        Route::post('activations/{reference}/replace', [SmsController::class, 'replace'])->name('activations.replace');
                     });
 
                     Route::get('activations', [SmsController::class, 'index'])->name('activations.index');

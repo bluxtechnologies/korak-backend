@@ -18,7 +18,7 @@ enum SmsActivationStatus: string
         return match ($this) {
             self::WAITING_SMS => 'Waiting SMS',
             self::COMPLETED => 'Completed',
-            self::CANCELLED => 'Cancelled & Refunded',
+            self::CANCELLED => 'Cancelled',
             self::EXPIRED => 'Expired',
             self::FAILED => 'Failed',
         };

@@ -271,7 +271,7 @@ it('polls OTP code and completes activation cleanly', function (): void {
         ->assertJsonPath('data.sms_text', 'Your WhatsApp code is 492-018');
 });
 
-it('handles early cancel denial and single-refund cancellation cleanly', function (): void {
+it('handles early cancel denial and cancellation without wallet refund', function (): void {
     $customer = Customer::factory()->create();
     $wallet = Wallet::factory()->create(['customer_id' => $customer->id, 'balance' => 50000]);
 
@@ -304,7 +304,12 @@ it('handles early cancel denial and single-refund cancellation cleanly', functio
             ->push('', 204),
     ]);
 
-    // First attempt: provider says EARLY_CANCEL_DENIED (no refund should occur)
+    // Replace number endpoint is removed
+    $this->actingAs($customer, 'customer')
+        ->postJson('/api/v1/sms/activations/SMS-CANCEL-01/replace')
+        ->assertStatus(404);
+
+    // First attempt: provider says EARLY_CANCEL_DENIED
     $this->actingAs($customer, 'customer')
         ->postJson(route('api.v1.sms.activations.cancel', 'SMS-CANCEL-01'))
         ->assertStatus(422)
@@ -312,13 +317,16 @@ it('handles early cancel denial and single-refund cancellation cleanly', functio
 
     expect($wallet->fresh()->balance)->toBe(50000);
 
-    // Second attempt: provider returns 204 No Content -> refunds wallet once
+    // Second attempt: provider returns 204 No Content -> cancels activation with NO wallet refund
     $this->actingAs($customer, 'customer')
         ->postJson(route('api.v1.sms.activations.cancel', 'SMS-CANCEL-01'))
         ->assertOk()
-        ->assertJsonPath('data.status', 'cancelled');
+        ->assertJsonPath('data.status', 'cancelled')
+        ->assertJsonPath('data.status_label', 'Cancelled')
+        ->assertJsonPath('data.refunded_at', null);
 
-    expect($wallet->fresh()->balance)->toBe(150000);
+    expect($wallet->fresh()->balance)->toBe(50000);
+    expect($activation->fresh()->refunded_at)->toBeNull();
 
     // Third attempt: double cancel blocked
     $this->actingAs($customer, 'customer')
@@ -326,7 +334,7 @@ it('handles early cancel denial and single-refund cancellation cleanly', functio
         ->assertStatus(422)
         ->assertJson(['code' => 'activation_not_active']);
 
-    expect($wallet->fresh()->balance)->toBe(150000);
+    expect($wallet->fresh()->balance)->toBe(50000);
 });
 
 it('processes incoming SMS webhooks from whitelisted IPs and rejects unauthorized IPs', function (): void {

@@ -240,35 +240,6 @@ class SmsController extends Controller
     }
 
     /**
-     * Replace the assigned phone number before an OTP arrives.
-     * POST /api/v1/sms/activations/{reference}/replace
-     */
-    public function replace(string $reference, Request $request): JsonResponse
-    {
-        $activation = $this->findOwnedActivation($request, $reference);
-
-        if (! $activation) {
-            return ApiResponse::error(
-                message: 'SMS activation not found.',
-                code: 'sms_activation_not_found',
-                status: 404,
-            );
-        }
-
-        try {
-            $updated = $this->smsService->replaceNumber($activation);
-
-            return (new SmsActivationResource($updated))->response();
-        } catch (SmsActivationException $e) {
-            return ApiResponse::error(
-                message: $e->getMessage(),
-                code: $e->errorCode,
-                status: $e->statusCode,
-            );
-        }
-    }
-
-    /**
      * Mark an SMS activation as finished/completed.
      * POST /api/v1/sms/activations/{reference}/finish
      */
@@ -298,7 +269,7 @@ class SmsController extends Controller
     }
 
     /**
-     * Cancel an SMS activation and refund the customer's wallet if no OTP was received.
+     * Cancel an SMS activation without refunding the customer's wallet.
      * POST /api/v1/sms/activations/{reference}/cancel
      */
     public function cancel(string $reference, Request $request): JsonResponse
@@ -314,7 +285,7 @@ class SmsController extends Controller
         }
 
         try {
-            $updated = $this->smsService->cancelAndRefund($activation);
+            $updated = $this->smsService->cancel($activation);
 
             return (new SmsActivationResource($updated))->response();
         } catch (SmsActivationException $e) {

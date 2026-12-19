@@ -92,7 +92,7 @@
                 <div class="card-body p-3">
                     <span class="text-muted fs-11 text-uppercase fw-semibold">Cancelled</span>
                     <h3 class="fs-20 fw-bold text-info mb-0 mt-1">{{ number_format($cancelledCount) }}</h3>
-                    <span class="text-muted fs-11">Auto-refunded</span>
+                    <span class="text-muted fs-11">Cancelled orders</span>
                 </div>
             </div>
         </div>
