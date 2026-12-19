@@ -745,7 +745,9 @@ class RestActivationDriver implements SmsProviderContract
             str_contains($title, 'MAX_PRICE') || str_contains($title, 'WRONG_MAX_PRICE') => [
                 'status' => 'error',
                 'code' => 'price_changed',
-                'message' => 'The number price changed upstream. Please refresh offers and try again.',
+                'message' => is_array($json) && isset($json['info']['min']) && is_numeric($json['info']['min'])
+                    ? 'The number price changed upstream (min $'.number_format((float) $json['info']['min'], 4).'). Please refresh offers and try again.'
+                    : 'The number price changed upstream. Please refresh offers and try again.',
             ],
             str_contains($title, 'ACTIVATION_NOT_ACTIVE') => [
                 'status' => 'error',

@@ -546,7 +546,7 @@ class SmsActivationService
             ? (int) $counts['defaultPrice'] > 0
             : true;
 
-        if (! $defaultPriceAvailable && $map !== []) {
+        if ($map !== []) {
             $availablePrices = [];
             foreach ($map as $priceKey => $stockCount) {
                 if (is_numeric($priceKey) && (int) $stockCount > 0 && (float) $priceKey > 0) {
@@ -555,7 +555,11 @@ class SmsActivationService
             }
 
             if ($availablePrices !== []) {
-                return min($availablePrices);
+                $minMapPrice = min($availablePrices);
+
+                if (! $defaultPriceAvailable || $defaultUsd <= 0 || $minMapPrice > $defaultUsd) {
+                    return $minMapPrice;
+                }
             }
         }
 
