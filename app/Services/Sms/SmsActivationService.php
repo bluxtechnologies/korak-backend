@@ -77,9 +77,8 @@ class SmsActivationService
                     continue;
                 }
 
-                $prices = $offer['prices'] ?? [];
-                $counts = $offer['counts'] ?? [];
-                $usdCost = (float) ($prices['default'] ?? $prices['retail'] ?? $prices['min'] ?? 0);
+                $counts = is_array($offer['counts'] ?? null) ? $offer['counts'] : [];
+                $usdCost = $this->resolveOfferUsdPrice($offer);
                 $availableCount = (int) ($counts['total'] ?? 0);
 
                 if ($usdCost <= 0) {
@@ -171,7 +170,7 @@ class SmsActivationService
             );
         }
 
-        $providerUsdPrice = (float) ($offer['prices']['default'] ?? $offer['prices']['retail'] ?? $offer['prices']['min'] ?? 0);
+        $providerUsdPrice = $this->resolveOfferUsdPrice($offer);
         if ($providerUsdPrice <= 0) {
             throw new SmsActivationException(
                 message: 'Unable to determine a valid price for this activation.',
@@ -526,5 +525,40 @@ class SmsActivationService
 
             return $locked->fresh() ?? $locked;
         });
+    }
+
+    /**
+     * Resolve the lowest available USD price from a provider offer payload.
+     * When `counts.defaultPrice` is 0, `prices.default` has no stock and the
+     * lowest available tier must be read from `map`.
+     *
+     * @param  array<string, mixed>  $offer
+     */
+    protected function resolveOfferUsdPrice(array $offer): float
+    {
+        $prices = is_array($offer['prices'] ?? null) ? $offer['prices'] : [];
+        $counts = is_array($offer['counts'] ?? null) ? $offer['counts'] : [];
+        $map = is_array($offer['map'] ?? null) ? $offer['map'] : [];
+
+        $defaultUsd = (float) ($prices['default'] ?? $prices['retail'] ?? $prices['min'] ?? 0);
+
+        $defaultPriceAvailable = array_key_exists('defaultPrice', $counts)
+            ? (int) $counts['defaultPrice'] > 0
+            : true;
+
+        if (! $defaultPriceAvailable && $map !== []) {
+            $availablePrices = [];
+            foreach ($map as $priceKey => $stockCount) {
+                if (is_numeric($priceKey) && (int) $stockCount > 0 && (float) $priceKey > 0) {
+                    $availablePrices[] = (float) $priceKey;
+                }
+            }
+
+            if ($availablePrices !== []) {
+                return min($availablePrices);
+            }
+        }
+
+        return $defaultUsd;
     }
 }

@@ -131,6 +131,32 @@ it('fetches countries, services, and priced NGN offers from configured provider'
         ->assertJsonPath('data.wa.6.available_count', 250);
 });
 
+it('falls back to lowest available map price when defaultPrice count is zero', function (): void {
+    Http::fake([
+        'https://provider.example.test/api/v1/activations/offers/sms*' => Http::response([
+            'data' => [
+                'fb' => [
+                    '16' => [
+                        'prices' => ['default' => 0.14, 'retail' => 0.14, 'min' => 0.14],
+                        'counts' => ['total' => 500, 'physical' => 100, 'defaultPrice' => 0],
+                        'map' => [
+                            '0.2500' => 120,
+                            '0.4000' => 380,
+                        ],
+                    ],
+                ],
+            ],
+        ], 200),
+    ]);
+
+    // $0.25 (lowest in map) * 1600 * 1.25 = ₦500.00 = 50,000 kobo
+    $this->getJson(route('api.v1.sms.offers', ['services' => 'fb', 'countries' => '16']))
+        ->assertOk()
+        ->assertJsonPath('data.fb.16.amount_kobo', 50000)
+        ->assertJsonPath('data.fb.16.amount_ngn', 500)
+        ->assertJsonPath('data.fb.16.available_count', 500);
+});
+
 it('purchases instant SMS activation, debits NGN wallet, and hides provider internals', function (): void {
     Http::fake([
         'https://provider.example.test/api/v1/activations/offers/sms*' => Http::response([
