@@ -97,12 +97,26 @@ class WebsiteService extends Model
      */
     public static function allCached(): Collection
     {
-        return Cache::rememberForever(self::CACHE_KEY, function (): Collection {
-            return static::query()
-                ->orderBy('sort_order')
-                ->orderBy('id')
-                ->get();
-        });
+        $cached = Cache::get(self::CACHE_KEY);
+
+        if ($cached instanceof Collection && $cached->every(fn (mixed $item): bool => $item instanceof static)) {
+            /** @var Collection<int, static> $cached */
+            return $cached;
+        }
+
+        if ($cached !== null) {
+            static::flushCache();
+        }
+
+        /** @var Collection<int, static> $services */
+        $services = static::query()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        Cache::forever(self::CACHE_KEY, $services);
+
+        return $services;
     }
 
     /**
