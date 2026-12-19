@@ -323,12 +323,12 @@ class RestActivationDriver implements SmsProviderContract
                 'verificationType' => 'sms',
             ];
 
-            if ($operator !== null && trim($operator) !== '') {
+            if ($operator !== null && trim($operator) !== '' && strtolower(trim($operator)) !== 'any') {
                 $payload['operator'] = trim($operator);
             }
 
             if ($maxPriceUsd !== null && $maxPriceUsd > 0) {
-                $payload['maxPrice'] = $maxPriceUsd;
+                $payload['maxPrice'] = round($maxPriceUsd, 4);
             }
 
             if ($resellerUserId !== null && trim($resellerUserId) !== '') {
@@ -676,10 +676,18 @@ class RestActivationDriver implements SmsProviderContract
      */
     protected function mapErrorResponse(int $httpStatus, mixed $json, string $rawBody, string $fallbackMessage): array
     {
-        $title = is_array($json) ? strtoupper((string) ($json['title'] ?? '')) : strtoupper(trim($rawBody));
+        $title = is_array($json) ? strtoupper((string) ($json['title'] ?? $json['error'] ?? '')) : strtoupper(trim($rawBody));
+        $details = is_array($json) ? trim((string) ($json['details'] ?? $json['message'] ?? '')) : '';
+
+        Log::warning('SMS provider error response', [
+            'http_status' => $httpStatus,
+            'title' => $title,
+            'details' => $details,
+            'body' => mb_substr($rawBody, 0, 500),
+        ]);
 
         return match (true) {
-            str_contains($title, 'NO_NUMBERS') => [
+            str_contains($title, 'NO_NUMBERS') || str_contains($title, 'NO_ACTIVATIONS') => [
                 'status' => 'error',
                 'code' => 'no_numbers_available',
                 'message' => 'No numbers are currently available for this service and country. Please try another country or retry shortly.',
@@ -714,7 +722,7 @@ class RestActivationDriver implements SmsProviderContract
                 'code' => 'service_temporarily_restricted',
                 'message' => 'This service/country route is temporarily paused. Please try another route.',
             ],
-            str_contains($title, 'RATE_LIMIT') || $httpStatus === 429 => [
+            str_contains($title, 'RATE_LIMIT') || str_contains($title, 'THREADS_REACHED') || $httpStatus === 429 => [
                 'status' => 'error',
                 'code' => 'provider_rate_limited',
                 'message' => 'High demand on this service right now. Please wait a few seconds and retry.',
@@ -729,6 +737,16 @@ class RestActivationDriver implements SmsProviderContract
                 'code' => 'invalid_country',
                 'message' => 'The selected country is invalid or unsupported.',
             ],
+            str_contains($title, 'OPERATOR') => [
+                'status' => 'error',
+                'code' => 'invalid_operator',
+                'message' => 'The selected telecom operator is unavailable for this route. Please select Any Operator.',
+            ],
+            str_contains($title, 'MAX_PRICE') || str_contains($title, 'WRONG_MAX_PRICE') => [
+                'status' => 'error',
+                'code' => 'price_changed',
+                'message' => 'The number price changed upstream. Please refresh offers and try again.',
+            ],
             str_contains($title, 'ACTIVATION_NOT_ACTIVE') => [
                 'status' => 'error',
                 'code' => 'activation_not_active',
@@ -742,7 +760,7 @@ class RestActivationDriver implements SmsProviderContract
             default => [
                 'status' => 'error',
                 'code' => 'provider_error',
-                'message' => $fallbackMessage,
+                'message' => $details !== '' ? "{$fallbackMessage} ({$details})" : $fallbackMessage,
             ],
         };
     }

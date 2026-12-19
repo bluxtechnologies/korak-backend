@@ -232,10 +232,21 @@ class SmsActivationService
                 );
             });
 
+            $upstreamCode = (string) ($upstream['code'] ?? 'provider_failed');
+            $clientActionableCodes = [
+                'no_numbers_available',
+                'invalid_operator',
+                'price_changed',
+                'invalid_service',
+                'invalid_country',
+                'service_temporarily_restricted',
+                'provider_rate_limited',
+            ];
+
             throw new SmsActivationException(
                 message: (string) ($upstream['message'] ?? 'Unable to provision a virtual SMS number right now.'),
-                errorCode: (string) ($upstream['code'] ?? 'provider_failed'),
-                statusCode: ($upstream['code'] ?? '') === 'no_numbers_available' ? 422 : 502,
+                errorCode: $upstreamCode,
+                statusCode: in_array($upstreamCode, $clientActionableCodes, true) ? 422 : 502,
             );
         }
 
