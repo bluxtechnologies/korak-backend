@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Http\Responses\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -148,5 +150,30 @@ class WebsiteService extends Model
         return static::allCached()->first(function (self $item) use ($code): bool {
             return strtolower($item->code) === $code;
         });
+    }
+
+    /**
+     * Build a standardized 503 API response when a service is deactivated.
+     */
+    public static function unavailableApiResponse(?self $service, string $fallbackCode, ?string $fallbackMessage = null): JsonResponse
+    {
+        $code = $service !== null ? $service->code : strtolower(trim($fallbackCode));
+        $name = $service !== null ? $service->name : ucfirst(str_replace('_', ' ', $code));
+        $headline = $service?->unavailable_headline ?: "{$name} Service Unavailable";
+        $message = $service?->maintenance_message
+            ?: $fallbackMessage
+            ?: "The {$name} service is currently unavailable. Please check back later.";
+
+        return ApiResponse::error(
+            message: $message,
+            code: 'service_unavailable',
+            status: 503,
+            errors: [
+                'service' => [$code],
+                'name' => [$name],
+                'unavailable_headline' => [$headline],
+                'maintenance_message' => [$message],
+            ]
+        );
     }
 }

@@ -25,18 +25,7 @@ class ServiceController extends Controller
 
         if (! $service->is_active) {
             if ($request->expectsJson()) {
-                return ApiResponse::error(
-                    message: $service->maintenance_message ?: "{$service->name} is currently unavailable.",
-                    code: 'service_unavailable',
-                    status: 503,
-                    errors: [
-                        'service' => $service->code,
-                        'name' => $service->name,
-                        'is_active' => false,
-                        'unavailable_headline' => $service->unavailable_headline,
-                        'maintenance_message' => $service->maintenance_message,
-                    ]
-                );
+                return WebsiteService::unavailableApiResponse($service, $code);
             }
 
             return view('services.unavailable', [
@@ -113,15 +102,7 @@ class ServiceController extends Controller
         ];
 
         if (! $service->is_active) {
-            return ApiResponse::error(
-                message: $service->maintenance_message ?: "{$service->name} is currently unavailable.",
-                code: 'service_unavailable',
-                status: 503,
-                errors: [
-                    'service' => [$service->code],
-                    'unavailable_headline' => [$service->unavailable_headline],
-                ]
-            );
+            return WebsiteService::unavailableApiResponse($service, $code);
         }
 
         return ApiResponse::success($payload);

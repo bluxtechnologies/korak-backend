@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Http\Responses\ApiResponse;
 use App\Models\WebsiteService;
 use Closure;
 use Illuminate\Http\Request;
@@ -18,12 +17,10 @@ class EnsureSmsServiceActive
     public function handle(Request $request, Closure $next): Response
     {
         if (! WebsiteService::isServiceActive('sms')) {
-            $service = WebsiteService::findByCode('sms');
-
-            return ApiResponse::error(
-                message: $service?->maintenance_message ?: 'SMS verification service is currently unavailable.',
-                code: 'service_unavailable',
-                status: 503,
+            return WebsiteService::unavailableApiResponse(
+                service: WebsiteService::findByCode('sms'),
+                fallbackCode: 'sms',
+                fallbackMessage: 'SMS verification service is currently unavailable.',
             );
         }
 

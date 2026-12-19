@@ -55,12 +55,10 @@ class BillController extends Controller
     {
         $category = $request->query('category');
         if (is_string($category) && $category !== '' && ! WebsiteService::isServiceActive($category)) {
-            $svc = WebsiteService::findByCode($category);
-
-            return ApiResponse::error(
-                message: $svc?->maintenance_message ?: "The {$category} service is currently unavailable.",
-                code: 'service_unavailable',
-                status: 503
+            return WebsiteService::unavailableApiResponse(
+                service: WebsiteService::findByCode($category),
+                fallbackCode: $category,
+                fallbackMessage: "The {$category} service is currently unavailable.",
             );
         }
 
@@ -86,12 +84,10 @@ class BillController extends Controller
     public function dataBundles(Request $request): JsonResponse
     {
         if (! WebsiteService::isServiceActive('data')) {
-            $svc = WebsiteService::findByCode('data');
-
-            return ApiResponse::error(
-                message: $svc?->maintenance_message ?: 'Data bundle purchase is currently unavailable.',
-                code: 'service_unavailable',
-                status: 503
+            return WebsiteService::unavailableApiResponse(
+                service: WebsiteService::findByCode('data'),
+                fallbackCode: 'data',
+                fallbackMessage: 'Data bundle purchase is currently unavailable.',
             );
         }
 
@@ -155,12 +151,10 @@ class BillController extends Controller
         $category = strtolower((string) ($validated['category'] ?? ''));
 
         if ($category !== '' && ! WebsiteService::isServiceActive($category)) {
-            $svc = WebsiteService::findByCode($category);
-
-            return ApiResponse::error(
-                message: $svc?->maintenance_message ?: "The {$category} service is currently unavailable. Please check back later.",
-                code: 'service_unavailable',
-                status: 503
+            return WebsiteService::unavailableApiResponse(
+                service: WebsiteService::findByCode($category),
+                fallbackCode: $category,
+                fallbackMessage: "The {$category} service is currently unavailable. Please check back later.",
             );
         }
 
