@@ -27,7 +27,8 @@
     RewriteCond %{HTTP:svix-signature} .
     RewriteRule .* - [E=HTTP_SVIX_SIGNATURE:%{HTTP:svix-signature}]
 
-    # Redirect Trailing Slashes If Not A Folder...
+    # Redirect Trailing Slashes If Not A Folder (skip CORS preflight OPTIONS)...
+    RewriteCond %{REQUEST_METHOD} !^OPTIONS$
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_URI} (.+)/$
     RewriteRule ^ %1 [L,R=301]
