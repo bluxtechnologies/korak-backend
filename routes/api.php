@@ -155,6 +155,7 @@ Route::prefix('v1')
         Route::post('webhooks/cofinance', FinityPayWebhookController::class)->name('webhooks.cofinance');
         Route::post('webhooks/finitypay', FinityPayWebhookController::class)->name('webhooks.finitypay');
         Route::post('webhooks/sms', SmsWebhookController::class)->name('webhooks.sms');
+        Route::match(['get', 'head'], 'webhooks/sms', [SmsWebhookController::class, 'ping'])->name('webhooks.sms.ping');
 
         // Instant Virtual SMS Number Activations
         Route::prefix('sms')

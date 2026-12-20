@@ -22,6 +22,13 @@ class SmsWebhookController extends Controller
         $allowedIps = $settings->getAllowedWebhookIps();
         $clientIp = (string) $request->ip();
 
+        Log::info('Incoming SMS webhook request', [
+            'ip' => $clientIp,
+            'method' => $request->method(),
+            'user_agent' => $request->userAgent(),
+            'payload_keys' => array_keys($request->all()),
+        ]);
+
         if ($allowedIps !== [] && ! in_array($clientIp, $allowedIps, true)) {
             Log::warning('Rejected SMS webhook from unauthorized IP', ['ip' => $clientIp]);
 
@@ -38,6 +45,17 @@ class SmsWebhookController extends Controller
         // Return 200 promptly per provider specification so deliveries are acknowledged
         return response()->json([
             'status' => 'ok',
+        ]);
+    }
+
+    /**
+     * Health-check ping endpoint for webhook URL verification.
+     */
+    public function ping(): JsonResponse
+    {
+        return response()->json([
+            'status' => 'ok',
+            'message' => 'SMS webhook listener is active.',
         ]);
     }
 }
