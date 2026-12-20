@@ -323,8 +323,10 @@ it('polls OTP code via getStatusV2 fallback when otp/last is empty and completes
         'https://provider.example.test/api/v1/activations/777888999/otp' => Http::response(['data' => []], 200),
         'https://provider.example.test/stubs/handler_api.php*action=getStatusV2*' => Http::response([
             'verificationType' => 'sms',
-            'sms' => [
-                'dateTime' => '2026-12-20 12:15:00',
+            'data' => [
+                'id' => '3416693217',
+                'phoneFrom' => 'Facebook',
+                'date' => '2026-12-20T12:15:00+00:00',
                 'code' => '814290',
                 'text' => '814290 is your Facebook confirmation code',
             ],
@@ -337,6 +339,41 @@ it('polls OTP code via getStatusV2 fallback when otp/last is empty and completes
         ->assertJsonPath('data.status', 'completed')
         ->assertJsonPath('data.sms_code', '814290')
         ->assertJsonPath('data.sms_text', '814290 is your Facebook confirmation code');
+});
+
+it('polls OTP code via plain-text getStatus STATUS_OK fallback', function (): void {
+    $customer = Customer::factory()->create();
+    SmsActivation::create([
+        'customer_id' => $customer->id,
+        'reference' => 'SMS-POLL-TEXT-01',
+        'provider' => 'rest_v1',
+        'provider_activation_id' => '555666777',
+        'service_code' => 'tg',
+        'service_name' => 'Telegram',
+        'country_id' => 6,
+        'country_name' => 'Indonesia',
+        'phone_number' => '6285136070641',
+        'provider_cost_usd' => 0.14,
+        'fx_rate' => 1600,
+        'markup_percent' => 25,
+        'amount_kobo' => 28000,
+        'currency' => 'NGN',
+        'status' => SmsActivationStatus::WAITING_SMS,
+        'expires_at' => now()->addMinutes(15),
+    ]);
+
+    Http::fake([
+        'https://provider.example.test/api/v1/activations/555666777/otp/last' => Http::response(['title' => 'NOT_FOUND'], 404),
+        'https://provider.example.test/api/v1/activations/555666777/otp' => Http::response(['data' => []], 200),
+        'https://provider.example.test/stubs/handler_api.php*action=getStatusV2*' => Http::response(['status' => 'waiting'], 200),
+        'https://provider.example.test/stubs/handler_api.php*action=getStatus&*' => Http::response('STATUS_OK:492018', 200),
+    ]);
+
+    $this->actingAs($customer, 'customer')
+        ->getJson(route('api.v1.sms.activations.show', 'SMS-POLL-TEXT-01'))
+        ->assertOk()
+        ->assertJsonPath('data.status', 'completed')
+        ->assertJsonPath('data.sms_code', '492018');
 });
 
 it('handles early cancel denial and single-refund cancellation cleanly', function (): void {

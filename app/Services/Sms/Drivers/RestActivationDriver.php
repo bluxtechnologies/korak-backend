@@ -403,7 +403,7 @@ class RestActivationDriver implements SmsProviderContract
                 }
             }
 
-            // Fallback 2: check legacy stub getStatusV2 endpoint
+            // Fallback 2: check legacy stub getStatusV2 endpoint (returns `data` per HeroSMS spec, or `sms` on clones)
             $apiKey = $this->settings->getApiKey();
             if ($apiKey) {
                 $stubResponse = Http::timeout($this->settings->getTimeout())
@@ -415,11 +415,35 @@ class RestActivationDriver implements SmsProviderContract
                     ]);
 
                 $stubJson = $stubResponse->json();
-                if ($stubResponse->successful() && is_array($stubJson) && isset($stubJson['sms']) && is_array($stubJson['sms'])) {
-                    $sms = $stubJson['sms'];
-                    $parsed = $this->extractOtpFromItem($sms);
-                    if ($parsed !== null) {
-                        return $parsed;
+                if ($stubResponse->successful() && is_array($stubJson)) {
+                    $candidate = $stubJson['data'] ?? $stubJson['sms'] ?? null;
+                    if (is_array($candidate)) {
+                        $parsed = $this->extractOtpFromItem($candidate);
+                        if ($parsed !== null) {
+                            return $parsed;
+                        }
+                    }
+                }
+
+                // Fallback 3: check plain-text legacy stub getStatus endpoint ("STATUS_OK:123456")
+                $statusBody = trim((string) Http::timeout($this->settings->getTimeout())
+                    ->get($this->settings->getLegacyUrl(), [
+                        'api_key' => $apiKey,
+                        'action' => 'getStatus',
+                        'id' => $providerActivationId,
+                    ])->body());
+
+                if (str_starts_with($statusBody, 'STATUS_OK:')) {
+                    $code = trim(substr($statusBody, strlen('STATUS_OK:')));
+                    if ($code !== '') {
+                        return [
+                            'status' => 'success',
+                            'received' => true,
+                            'sms_code' => $code,
+                            'sms_text' => $code,
+                            'received_at' => now()->toIso8601String(),
+                            'phone_from' => null,
+                        ];
                     }
                 }
             }
