@@ -380,37 +380,52 @@ class RestActivationDriver implements SmsProviderContract
             $json = $response->json();
 
             if ($response->successful() && is_array($json) && isset($json['data']) && is_array($json['data'])) {
-                $item = $json['data'];
-                $code = $item['smsCode'] ?? $item['code'] ?? null;
-                $text = $item['smsText'] ?? $item['text'] ?? null;
-
-                if ($code !== null || $text !== null) {
-                    return [
-                        'status' => 'success',
-                        'received' => true,
-                        'sms_code' => $code !== null ? (string) $code : null,
-                        'sms_text' => $text !== null ? (string) $text : null,
-                        'received_at' => isset($item['receivedAt']) ? (string) $item['receivedAt'] : (isset($item['date']) ? (string) $item['date'] : null),
-                        'phone_from' => isset($item['phoneFrom']) ? (string) $item['phoneFrom'] : null,
-                    ];
+                $item = array_is_list($json['data']) ? ($json['data'][0] ?? null) : $json['data'];
+                if (is_array($item)) {
+                    $parsed = $this->extractOtpFromItem($item);
+                    if ($parsed !== null) {
+                        return $parsed;
+                    }
                 }
-
-                return [
-                    'status' => 'success',
-                    'received' => false,
-                ];
             }
 
-            // 404 or null OTP means no SMS has arrived yet when activation is still open
-            if ($response->status() === 404 && ! is_array($json)) {
-                return [
-                    'status' => 'success',
-                    'received' => false,
-                ];
+            // Fallback 1: check OTP list endpoint in case /otp/last is empty or 404
+            $listResponse = $client->get($this->restUrl("/activations/{$providerActivationId}/otp"));
+            $listJson = $listResponse->json();
+
+            if ($listResponse->successful() && is_array($listJson) && isset($listJson['data']) && is_array($listJson['data'])) {
+                $firstItem = $listJson['data'][0] ?? null;
+                if (is_array($firstItem)) {
+                    $parsed = $this->extractOtpFromItem($firstItem);
+                    if ($parsed !== null) {
+                        return $parsed;
+                    }
+                }
             }
 
-            // If provider returns empty 200 or waiting message, handle gracefully
-            if ($response->successful()) {
+            // Fallback 2: check legacy stub getStatusV2 endpoint
+            $apiKey = $this->settings->getApiKey();
+            if ($apiKey) {
+                $stubResponse = Http::timeout($this->settings->getTimeout())
+                    ->acceptJson()
+                    ->get($this->settings->getLegacyUrl(), [
+                        'api_key' => $apiKey,
+                        'action' => 'getStatusV2',
+                        'id' => $providerActivationId,
+                    ]);
+
+                $stubJson = $stubResponse->json();
+                if ($stubResponse->successful() && is_array($stubJson) && isset($stubJson['sms']) && is_array($stubJson['sms'])) {
+                    $sms = $stubJson['sms'];
+                    $parsed = $this->extractOtpFromItem($sms);
+                    if ($parsed !== null) {
+                        return $parsed;
+                    }
+                }
+            }
+
+            // 404 or waiting status means no SMS has arrived yet
+            if ($response->status() === 404 || $response->successful()) {
                 return [
                     'status' => 'success',
                     'received' => false,
@@ -645,6 +660,36 @@ class RestActivationDriver implements SmsProviderContract
     protected function restUrl(string $path): string
     {
         return $this->settings->getBaseUrl().'/'.ltrim($path, '/');
+    }
+
+    /**
+     * Extract a normalized OTP payload from a provider OTP item if present.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array{status: string, received: true, sms_code: ?string, sms_text: ?string, received_at: ?string, phone_from: ?string}|null
+     */
+    protected function extractOtpFromItem(array $item): ?array
+    {
+        $rawCode = $item['smsCode'] ?? $item['code'] ?? null;
+        $rawText = $item['smsText'] ?? $item['text'] ?? null;
+
+        $code = $rawCode !== null && trim((string) $rawCode) !== '' ? trim((string) $rawCode) : null;
+        $text = $rawText !== null && trim((string) $rawText) !== '' ? trim((string) $rawText) : null;
+
+        if ($code === null && $text === null) {
+            return null;
+        }
+
+        return [
+            'status' => 'success',
+            'received' => true,
+            'sms_code' => $code,
+            'sms_text' => $text,
+            'received_at' => isset($item['receivedAt'])
+                ? (string) $item['receivedAt']
+                : (isset($item['dateTime']) ? (string) $item['dateTime'] : (isset($item['date']) ? (string) $item['date'] : null)),
+            'phone_from' => isset($item['phoneFrom']) ? (string) $item['phoneFrom'] : null,
+        ];
     }
 
     /**

@@ -23,7 +23,7 @@ class ReconcileSmsActivationsCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Synchronize open instant SMS activations and expire timed-out requests.';
+    protected $description = 'Synchronize open instant SMS activations and expire/refund timed-out requests.';
 
     /**
      * Execute the console command.

@@ -297,7 +297,49 @@ it('polls OTP code and completes activation cleanly', function (): void {
         ->assertJsonPath('data.sms_text', 'Your WhatsApp code is 492-018');
 });
 
-it('handles early cancel denial and cancellation without wallet refund', function (): void {
+it('polls OTP code via getStatusV2 fallback when otp/last is empty and completes activation', function (): void {
+    $customer = Customer::factory()->create();
+    $activation = SmsActivation::create([
+        'customer_id' => $customer->id,
+        'reference' => 'SMS-POLL-FALLBACK-01',
+        'provider' => 'rest_v1',
+        'provider_activation_id' => '777888999',
+        'service_code' => 'fb',
+        'service_name' => 'Facebook',
+        'country_id' => 6,
+        'country_name' => 'Indonesia',
+        'phone_number' => '6285136070640',
+        'provider_cost_usd' => 0.14,
+        'fx_rate' => 1600,
+        'markup_percent' => 25,
+        'amount_kobo' => 28000,
+        'currency' => 'NGN',
+        'status' => SmsActivationStatus::WAITING_SMS,
+        'expires_at' => now()->addMinutes(15),
+    ]);
+
+    Http::fake([
+        'https://provider.example.test/api/v1/activations/777888999/otp/last' => Http::response(['title' => 'NOT_FOUND'], 404),
+        'https://provider.example.test/api/v1/activations/777888999/otp' => Http::response(['data' => []], 200),
+        'https://provider.example.test/stubs/handler_api.php*action=getStatusV2*' => Http::response([
+            'verificationType' => 'sms',
+            'sms' => [
+                'dateTime' => '2026-12-20 12:15:00',
+                'code' => '814290',
+                'text' => '814290 is your Facebook confirmation code',
+            ],
+        ], 200),
+    ]);
+
+    $this->actingAs($customer, 'customer')
+        ->getJson(route('api.v1.sms.activations.show', 'SMS-POLL-FALLBACK-01'))
+        ->assertOk()
+        ->assertJsonPath('data.status', 'completed')
+        ->assertJsonPath('data.sms_code', '814290')
+        ->assertJsonPath('data.sms_text', '814290 is your Facebook confirmation code');
+});
+
+it('handles early cancel denial and single-refund cancellation cleanly', function (): void {
     $customer = Customer::factory()->create();
     $wallet = Wallet::factory()->create(['customer_id' => $customer->id, 'balance' => 50000]);
 
@@ -330,12 +372,12 @@ it('handles early cancel denial and cancellation without wallet refund', functio
             ->push('', 204),
     ]);
 
-    // Replace number endpoint is removed
+    // Replace number endpoint remains removed
     $this->actingAs($customer, 'customer')
         ->postJson('/api/v1/sms/activations/SMS-CANCEL-01/replace')
         ->assertStatus(404);
 
-    // First attempt: provider says EARLY_CANCEL_DENIED
+    // First attempt: provider says EARLY_CANCEL_DENIED (no refund yet)
     $this->actingAs($customer, 'customer')
         ->postJson(route('api.v1.sms.activations.cancel', 'SMS-CANCEL-01'))
         ->assertStatus(422)
@@ -343,16 +385,15 @@ it('handles early cancel denial and cancellation without wallet refund', functio
 
     expect($wallet->fresh()->balance)->toBe(50000);
 
-    // Second attempt: provider returns 204 No Content -> cancels activation with NO wallet refund
+    // Second attempt: provider returns 204 No Content -> cancels activation & refunds wallet once
     $this->actingAs($customer, 'customer')
         ->postJson(route('api.v1.sms.activations.cancel', 'SMS-CANCEL-01'))
         ->assertOk()
         ->assertJsonPath('data.status', 'cancelled')
-        ->assertJsonPath('data.status_label', 'Cancelled')
-        ->assertJsonPath('data.refunded_at', null);
+        ->assertJsonPath('data.status_label', 'Cancelled & Refunded');
 
-    expect($wallet->fresh()->balance)->toBe(50000);
-    expect($activation->fresh()->refunded_at)->toBeNull();
+    expect($wallet->fresh()->balance)->toBe(150000);
+    expect($activation->fresh()->refunded_at)->not->toBeNull();
 
     // Third attempt: double cancel blocked
     $this->actingAs($customer, 'customer')
@@ -360,7 +401,7 @@ it('handles early cancel denial and cancellation without wallet refund', functio
         ->assertStatus(422)
         ->assertJson(['code' => 'activation_not_active']);
 
-    expect($wallet->fresh()->balance)->toBe(50000);
+    expect($wallet->fresh()->balance)->toBe(150000);
 });
 
 it('processes incoming SMS webhooks from whitelisted IPs and rejects unauthorized IPs', function (): void {

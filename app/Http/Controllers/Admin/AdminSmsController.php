@@ -174,14 +174,14 @@ class AdminSmsController extends Controller
     }
 
     /**
-     * Force-cancel an open activation without refunding the customer wallet.
+     * Force-cancel an open activation and refund the customer wallet.
      */
     public function cancel(SmsActivation $activation): RedirectResponse
     {
         try {
-            $this->smsService->cancel($activation, forceAdmin: true);
+            $this->smsService->cancelAndRefund($activation, forceAdmin: true);
 
-            return back()->with('success', "Activation {$activation->reference} cancelled (no refund).");
+            return back()->with('success', "Activation {$activation->reference} cancelled and customer wallet refunded.");
         } catch (SmsActivationException $e) {
             return back()->with('error', $e->getMessage());
         }

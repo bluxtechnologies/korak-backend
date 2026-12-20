@@ -269,7 +269,7 @@ class SmsController extends Controller
     }
 
     /**
-     * Cancel an SMS activation without refunding the customer's wallet.
+     * Cancel an SMS activation and refund the customer's wallet if no OTP was received.
      * POST /api/v1/sms/activations/{reference}/cancel
      */
     public function cancel(string $reference, Request $request): JsonResponse
@@ -285,7 +285,7 @@ class SmsController extends Controller
         }
 
         try {
-            $updated = $this->smsService->cancel($activation);
+            $updated = $this->smsService->cancelAndRefund($activation);
 
             return (new SmsActivationResource($updated))->response();
         } catch (SmsActivationException $e) {

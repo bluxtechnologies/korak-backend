@@ -315,10 +315,10 @@ class SmsActivationService
             );
         }
 
-        // If expired without receiving an OTP, cancel upstream and mark expired without refunding
+        // If expired without receiving an OTP, cancel upstream and refund the customer wallet
         if ($activation->expires_at && $activation->expires_at->isPast() && $activation->sms_code === null) {
             try {
-                return $this->cancel($activation, forceAdmin: true);
+                return $this->cancelAndRefund($activation, forceAdmin: true);
             } catch (Throwable) {
                 $activation->update(['status' => SmsActivationStatus::EXPIRED]);
             }
@@ -385,11 +385,11 @@ class SmsActivationService
     }
 
     /**
-     * Cancel an activation upstream without refunding the customer's NGN wallet.
+     * Cancel an activation upstream and refund the customer's NGN wallet atomically when no OTP was received.
      *
      * @throws SmsActivationException
      */
-    public function cancel(SmsActivation $activation, bool $forceAdmin = false): SmsActivation
+    public function cancelAndRefund(SmsActivation $activation, bool $forceAdmin = false): SmsActivation
     {
         if (! $activation->status->isOpen() && ! $forceAdmin) {
             throw new SmsActivationException(
@@ -407,7 +407,15 @@ class SmsActivationService
             );
         }
 
-        // Cancel on provider first so upstream float is freed if allowed
+        if ($activation->refunded_at !== null) {
+            throw new SmsActivationException(
+                message: 'This activation has already been refunded.',
+                errorCode: 'already_refunded',
+                statusCode: 422,
+            );
+        }
+
+        // Cancel on provider first so upstream float is refunded (unless admin forces internal refund)
         if ($activation->provider_activation_id) {
             $cancelResult = $this->providerManager->driver($activation->provider)
                 ->cancelActivation($activation->provider_activation_id);
@@ -428,23 +436,40 @@ class SmsActivationService
             /** @var SmsActivation $locked */
             $locked = SmsActivation::whereKey($activation->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status === SmsActivationStatus::CANCELLED) {
+            if ($locked->refunded_at !== null || $locked->status === SmsActivationStatus::CANCELLED) {
                 return $locked;
             }
+
+            $customer = $locked->customer;
+            $wallet = $this->walletService->getOrCreateWallet($customer);
+
+            $this->walletService->credit(
+                wallet: $wallet,
+                amount: $locked->amount_kobo,
+                type: LedgerEntryType::REFUND,
+                description: "Refund: Cancelled SMS Activation [{$locked->service_code}]",
+                reference: "{$locked->reference}-CANCEL-REFUND",
+                metadata: [
+                    'channel' => 'sms_activation_cancel',
+                    'activation_ulid' => $locked->ulid,
+                    'service_code' => $locked->service_code,
+                ],
+            );
 
             $locked->update([
                 'status' => SmsActivationStatus::CANCELLED,
                 'cancelled_at' => now(),
+                'refunded_at' => now(),
             ]);
 
             $this->auditLogger->log(
                 event: AuditEventName::SMS_ACTIVATION_CANCELLED,
-                actor: $locked->customer,
+                actor: $customer,
                 subject: $locked,
                 metadata: [
                     'reference' => $locked->reference,
                     'amount_kobo' => $locked->amount_kobo,
-                    'refunded' => false,
+                    'refunded' => true,
                 ],
             );
 
