@@ -453,3 +453,45 @@ it('debits exact 100 naira instead of 98 naira for airtime and data even if clie
     expect($billOrder->face_amount)->toBe(10000); // ₦100 face
     expect($billOrder->discount_amount)->toBe(0); // 0 discount
 });
+
+it('caches bill services and falls back to stale cache when upstream fails', function (): void {
+    Http::fake([
+        'https://api.finitypay.com.ng/v1/bills/services*' => Http::sequence()
+            ->push([
+                'status' => 'success',
+                'message' => 'Bill services retrieved successfully.',
+                'data' => [
+                    [
+                        'service_code' => 'MTN_DATA',
+                        'name' => 'MTN Mobile Data',
+                        'category' => 'data',
+                    ],
+                ],
+            ], 200)
+            ->push([
+                'status' => 'error',
+                'message' => 'Upstream timeout.',
+            ], 502),
+    ]);
+
+    // First call populates both fresh and stale cache
+    $firstResponse = $this->getJson('/api/v1/bills/services?category=data');
+    $firstResponse->assertOk()
+        ->assertJsonPath('data.0.service_code', 'MTN_DATA');
+
+    // Second call uses fresh cache (no additional HTTP call)
+    $secondResponse = $this->getJson('/api/v1/bills/services?category=data');
+    $secondResponse->assertOk()
+        ->assertJsonPath('data.0.service_code', 'MTN_DATA');
+
+    Http::assertSentCount(1);
+
+    // Expire fresh cache only; stale cache remains for 24h and should be served when upstream returns 502
+    Cache::forget('finitypay:bills:services:data');
+
+    $fallbackResponse = $this->getJson('/api/v1/bills/services?category=data');
+    $fallbackResponse->assertOk()
+        ->assertJsonPath('data.0.service_code', 'MTN_DATA');
+
+    Http::assertSentCount(2);
+});

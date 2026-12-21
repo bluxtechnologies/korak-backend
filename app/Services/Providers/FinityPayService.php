@@ -18,6 +18,7 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -140,25 +141,16 @@ class FinityPayService
         $headers = $this->buildHeaders();
         $timeout = (int) config('services.finitypay.timeout', 25);
 
-        try {
-            $response = Http::timeout($timeout)->withHeaders($headers)->get($baseUrl.'/bills/categories');
-
-            if ($response->successful()) {
-                return $response->json() ?? [];
-            }
-
-            return [
-                'status' => 'error',
-                'message' => 'Failed to retrieve bill categories.',
-            ];
-        } catch (Exception $e) {
-            Log::error('FinityPay getBillCategories exception', ['message' => $e->getMessage()]);
-
-            return [
-                'status' => 'error',
-                'message' => 'Could not connect to bill services provider.',
-            ];
-        }
+        return $this->cachedCatalogGet(
+            cacheKey: 'finitypay:bills:categories',
+            url: $baseUrl.'/bills/categories',
+            query: [],
+            headers: $headers,
+            timeout: $timeout,
+            failureMessage: 'Failed to retrieve bill categories.',
+            connectionErrorMessage: 'Could not connect to bill services provider.',
+            logContext: 'getBillCategories',
+        );
     }
 
     /**
@@ -172,27 +164,19 @@ class FinityPayService
         $baseUrl = $this->getBaseUrl();
         $headers = $this->buildHeaders();
         $timeout = (int) config('services.finitypay.timeout', 25);
+        $query = $category ? ['category' => $category] : [];
+        $cacheSuffix = $category !== null && $category !== '' ? strtolower($category) : 'all';
 
-        try {
-            $query = $category ? ['category' => $category] : [];
-            $response = Http::timeout($timeout)->withHeaders($headers)->get($baseUrl.'/bills/services', $query);
-
-            if ($response->successful()) {
-                return $response->json() ?? [];
-            }
-
-            return [
-                'status' => 'error',
-                'message' => 'Failed to retrieve bill services.',
-            ];
-        } catch (Exception $e) {
-            Log::error('FinityPay getBillServices exception', ['message' => $e->getMessage()]);
-
-            return [
-                'status' => 'error',
-                'message' => 'Could not connect to bill services provider.',
-            ];
-        }
+        return $this->cachedCatalogGet(
+            cacheKey: 'finitypay:bills:services:'.$cacheSuffix,
+            url: $baseUrl.'/bills/services',
+            query: $query,
+            headers: $headers,
+            timeout: $timeout,
+            failureMessage: 'Failed to retrieve bill services.',
+            connectionErrorMessage: 'Could not connect to bill services provider.',
+            logContext: 'getBillServices',
+        );
     }
 
     /**
@@ -207,25 +191,85 @@ class FinityPayService
         $headers = $this->buildHeaders();
         $timeout = (int) config('services.finitypay.timeout', 25);
 
+        return $this->cachedCatalogGet(
+            cacheKey: 'finitypay:bills:data_bundles:'.strtolower($serviceCode),
+            url: $baseUrl.'/bills/data-bundles',
+            query: ['service_code' => $serviceCode],
+            headers: $headers,
+            timeout: $timeout,
+            failureMessage: 'Failed to retrieve data bundles.',
+            connectionErrorMessage: 'Could not connect to data bundles provider.',
+            logContext: 'getDataBundles',
+        );
+    }
+
+    /**
+     * Fetch a FinityPay bill catalog endpoint with short-lived caching and 24-hour stale fallback.
+     *
+     * @param  array<string, mixed>  $query
+     * @param  array<string, string>  $headers
+     * @return array<string, mixed>
+     */
+    private function cachedCatalogGet(
+        string $cacheKey,
+        string $url,
+        array $query,
+        array $headers,
+        int $timeout,
+        string $failureMessage,
+        string $connectionErrorMessage,
+        string $logContext,
+        int $ttlSeconds = 600,
+    ): array {
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && $cached !== [] && ($cached['status'] ?? null) !== 'error') {
+            return $cached;
+        }
+
+        $staleKey = $cacheKey.':stale';
+
         try {
-            $response = Http::timeout($timeout)->withHeaders($headers)->get($baseUrl.'/bills/data-bundles', [
-                'service_code' => $serviceCode,
-            ]);
+            $response = Http::timeout($timeout)->withHeaders($headers)->get($url, $query);
 
             if ($response->successful()) {
-                return $response->json() ?? [];
+                $payload = $response->json() ?? [];
+                if (is_array($payload) && $payload !== [] && ($payload['status'] ?? null) !== 'error') {
+                    Cache::put($cacheKey, $payload, now()->addSeconds($ttlSeconds));
+                    Cache::put($staleKey, $payload, now()->addDay());
+
+                    return $payload;
+                }
+            }
+
+            Log::warning("FinityPay {$logContext} non-success response", [
+                'status' => $response->status(),
+                'query' => $query,
+            ]);
+
+            $stale = Cache::get($staleKey);
+            if (is_array($stale) && $stale !== [] && ($stale['status'] ?? null) !== 'error') {
+                Log::warning("FinityPay {$logContext} serving stale cache after upstream error", ['query' => $query]);
+
+                return $stale;
             }
 
             return [
                 'status' => 'error',
-                'message' => 'Failed to retrieve data bundles.',
+                'message' => $failureMessage,
             ];
         } catch (Exception $e) {
-            Log::error('FinityPay getDataBundles exception', ['message' => $e->getMessage()]);
+            Log::error("FinityPay {$logContext} exception", ['message' => $e->getMessage(), 'query' => $query]);
+
+            $stale = Cache::get($staleKey);
+            if (is_array($stale) && $stale !== [] && ($stale['status'] ?? null) !== 'error') {
+                Log::warning("FinityPay {$logContext} serving stale cache after exception", ['query' => $query]);
+
+                return $stale;
+            }
 
             return [
                 'status' => 'error',
-                'message' => 'Could not connect to data bundles provider.',
+                'message' => $connectionErrorMessage,
             ];
         }
     }
