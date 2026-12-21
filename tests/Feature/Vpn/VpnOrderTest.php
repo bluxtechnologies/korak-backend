@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Http;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    VpnPlan::query()->delete();
+
     WebsiteService::query()->updateOrCreate(
         ['code' => 'vpn'],
         [
