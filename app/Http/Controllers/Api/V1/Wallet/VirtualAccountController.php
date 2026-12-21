@@ -49,7 +49,7 @@ class VirtualAccountController extends Controller
                 data: null,
                 meta: [
                     'has_account' => false,
-                    'requires_phone' => empty($customer->phone),
+                    'requires_phone' => empty($customer->phone_number) && empty($customer->phone),
                 ]
             );
         }
@@ -95,7 +95,11 @@ class VirtualAccountController extends Controller
             $dirty = true;
         }
         if ($request->filled('phone')) {
-            $customer->phone = (string) $request->input('phone');
+            $phone = (string) $request->input('phone');
+            $customer->phone = $phone;
+            if (! $customer->phone_number) {
+                $customer->phone_number = $phone;
+            }
             $dirty = true;
         }
         if ($dirty) {
@@ -107,7 +111,7 @@ class VirtualAccountController extends Controller
         try {
             $result = $this->dedicatedAccountService->generateAccount(
                 customer: $customer,
-                phone: $customer->phone
+                phone: $customer->phone_number ?: $customer->phone
             );
         } catch (ConnectException|RequestException|ConnectionException $e) {
             Log::error('Dedicated virtual account connection exception', [

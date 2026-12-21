@@ -29,7 +29,7 @@ it('requires authentication to view or generate dedicated account', function ():
 });
 
 it('returns has_account: false when customer has no virtual account', function (): void {
-    $customer = Customer::factory()->create(['phone' => null]);
+    $customer = Customer::factory()->create(['phone' => null, 'phone_number' => null]);
 
     $response = $this->actingAs($customer, 'customer')
         ->getJson('/api/v1/wallet/dedicated-account');
@@ -377,4 +377,93 @@ it('handles FinityPay list data response and saves inline customer UUID', functi
 
     $customer->refresh();
     expect($customer->provider_customer_id)->toBe('cust_82a931fd_inline');
+});
+
+it('uses phone_number when phone is null and requires phone before calling provider', function (): void {
+    $customerNoPhone = Customer::factory()->create([
+        'phone' => null,
+        'phone_number' => null,
+    ]);
+
+    Http::fake([
+        '*/customers' => Http::response([
+            'status' => 'success',
+            'data' => ['id' => 'cust_joy_01'],
+        ], 200),
+        '*/virtual-accounts' => Http::response([
+            'status' => 'success',
+            'data' => [
+                'id' => 'va_joy_01',
+                'reference' => 'ref_joy_01',
+                'account_number' => '3430110999',
+                'bank_name' => 'Paga',
+                'account_name' => 'Korak/Joy Obaseki',
+            ],
+        ], 200),
+    ]);
+
+    $this->actingAs($customerNoPhone, 'customer')
+        ->postJson('/api/v1/wallet/dedicated-account')
+        ->assertStatus(502)
+        ->assertJson([
+            'code' => 'phone_required',
+        ]);
+
+    Http::assertNothingSent();
+
+    $customerWithPhoneNumber = Customer::factory()->create([
+        'first_name' => 'Joy',
+        'last_name' => 'Obaseki',
+        'email' => 'obasekijoy300@gmail.com',
+        'phone' => null,
+        'phone_number' => '+2348099988877',
+    ]);
+
+    $this->actingAs($customerWithPhoneNumber, 'customer')
+        ->postJson('/api/v1/wallet/dedicated-account')
+        ->assertCreated()
+        ->assertJsonPath('data.account_name', 'Korak/Joy Obaseki');
+
+    Http::assertSent(function ($request): bool {
+        if (str_ends_with($request->url(), '/customers')) {
+            return $request['phone'] === '+2348099988877';
+        }
+
+        return true;
+    });
+});
+
+it('rejects virtual account when provider returns a different customer email or colliding account number', function (): void {
+    $customer = Customer::factory()->create([
+        'first_name' => 'Joy',
+        'last_name' => 'Obaseki',
+        'email' => 'obasekijoy300@gmail.com',
+        'phone_number' => '+2348011122233',
+    ]);
+
+    Http::fake([
+        '*/customers' => Http::response(['status' => 'error', 'message' => 'Exists'], 400),
+        '*/virtual-accounts' => Http::response([
+            'status' => 'success',
+            'data' => [
+                'account_number' => '3430110952',
+                'bank_name' => 'Paga',
+                'account_name' => 'Korak/FrankJurgen',
+                'customer' => [
+                    'uuid' => 'cust_frank_999',
+                    'name' => 'Frank Jurgen',
+                    'email' => 'frankjurgen@example.com',
+                ],
+            ],
+        ], 200),
+    ]);
+
+    $this->actingAs($customer, 'customer')
+        ->postJson('/api/v1/wallet/dedicated-account')
+        ->assertStatus(502)
+        ->assertJson([
+            'code' => 'account_mismatch',
+        ]);
+
+    expect(CustomerVirtualAccount::where('customer_id', $customer->id)->exists())->toBeFalse();
 });

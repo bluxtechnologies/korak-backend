@@ -26,36 +26,40 @@ class DedicatedAccountService
      *
      * @return array{status: string, code?: string, message?: string, temp_error?: string, data?: array<string, mixed>}
      */
-    public function generateAccount(Customer $customer, ?string $phone = null): array
+    public function generateAccount(Customer $customer, ?string $phone = null, bool $forceRefresh = false): array
     {
         // Check if customer already has an active virtual account
-        /** @var CustomerVirtualAccount|null $existing */
-        $existing = CustomerVirtualAccount::where('customer_id', $customer->id)
-            ->where('status', 'active')
-            ->first();
+        if (! $forceRefresh) {
+            /** @var CustomerVirtualAccount|null $existing */
+            $existing = CustomerVirtualAccount::where('customer_id', $customer->id)
+                ->where('status', 'active')
+                ->first();
 
-        if ($existing) {
-            return [
-                'status' => 'success',
-                'data' => [
-                    'id' => $existing->ulid,
-                    'bank_name' => $existing->bank_name,
-                    'bank_code' => $existing->bank_code,
-                    'account_number' => $existing->account_number,
-                    'account_name' => $existing->account_name,
-                    'account_reference' => $existing->account_reference,
-                    'status' => $existing->status,
-                ],
-            ];
+            if ($existing) {
+                return [
+                    'status' => 'success',
+                    'data' => [
+                        'id' => $existing->ulid,
+                        'bank_name' => $existing->bank_name,
+                        'bank_code' => $existing->bank_code,
+                        'account_number' => $existing->account_number,
+                        'account_name' => $existing->account_name,
+                        'account_reference' => $existing->account_reference,
+                        'status' => $existing->status,
+                    ],
+                ];
+            }
         }
 
         $wallet = $this->walletService->getOrCreateWallet($customer);
+        $resolvedPhone = $phone ?: $customer->phone_number ?: $customer->phone;
 
         try {
             return $this->finityPayService->createVirtualAccount(
                 customer: $customer,
                 wallet: $wallet,
-                phone: $phone ?: $customer->phone
+                phone: $resolvedPhone,
+                forceRefresh: $forceRefresh,
             );
         } catch (ConnectException|RequestException|ConnectionException $e) {
             Log::error('DedicatedAccountService upstream connection exception', [

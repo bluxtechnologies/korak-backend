@@ -492,7 +492,7 @@ class FinityPayService
      */
     public function createCustomer(Customer $customer, ?string $phone = null): array
     {
-        $customerPhone = $phone ?: $customer->phone ?: '08000000000';
+        $customerPhone = $phone ?: $customer->phone_number ?: $customer->phone;
         $fullName = trim("{$customer->first_name} {$customer->last_name}") ?: $customer->username;
 
         if ($this->isMock()) {
@@ -505,8 +505,16 @@ class FinityPayService
                     'id' => $mockCustomerId,
                     'name' => $fullName,
                     'email' => $customer->email,
-                    'phone' => $customerPhone,
+                    'phone' => $customerPhone ?: '08000000000',
                 ],
+            ];
+        }
+
+        if (! $customerPhone) {
+            return [
+                'status' => 'error',
+                'code' => 'phone_required',
+                'message' => 'A valid phone number is required to register your virtual account.',
             ];
         }
 
@@ -602,31 +610,33 @@ class FinityPayService
      *
      * @return array{status: string, data?: array<string, mixed>, message?: string, code?: string, temp_error?: string}
      */
-    public function createVirtualAccount(Customer $customer, Wallet $wallet, ?string $phone = null): array
+    public function createVirtualAccount(Customer $customer, Wallet $wallet, ?string $phone = null, bool $forceRefresh = false): array
     {
-        // If customer already has an active virtual account, return it immediately
-        /** @var CustomerVirtualAccount|null $existing */
-        $existing = CustomerVirtualAccount::where('customer_id', $customer->id)
-            ->where('status', 'active')
-            ->first();
+        // If customer already has an active virtual account, return it immediately unless forcing refresh
+        if (! $forceRefresh) {
+            /** @var CustomerVirtualAccount|null $existing */
+            $existing = CustomerVirtualAccount::where('customer_id', $customer->id)
+                ->where('status', 'active')
+                ->first();
 
-        if ($existing) {
-            return [
-                'status' => 'success',
-                'data' => [
-                    'id' => $existing->ulid,
-                    'bank_name' => $existing->bank_name,
-                    'bank_code' => $existing->bank_code,
-                    'account_number' => $existing->account_number,
-                    'account_name' => $existing->account_name,
-                    'account_reference' => $existing->account_reference,
-                    'status' => $existing->status,
-                ],
-            ];
+            if ($existing) {
+                return [
+                    'status' => 'success',
+                    'data' => [
+                        'id' => $existing->ulid,
+                        'bank_name' => $existing->bank_name,
+                        'bank_code' => $existing->bank_code,
+                        'account_number' => $existing->account_number,
+                        'account_name' => $existing->account_name,
+                        'account_reference' => $existing->account_reference,
+                        'status' => $existing->status,
+                    ],
+                ];
+            }
         }
 
         $fullName = trim("{$customer->first_name} {$customer->last_name}") ?: $customer->username;
-        $customerPhone = $phone ?: $customer->phone ?: '08000000000';
+        $customerPhone = $phone ?: $customer->phone_number ?: $customer->phone;
 
         // Local development / mock mode support
         if ($this->isMock()) {
@@ -672,9 +682,17 @@ class FinityPayService
             ];
         }
 
+        if (! $customerPhone) {
+            return [
+                'status' => 'error',
+                'code' => 'phone_required',
+                'message' => 'A valid phone number is required to generate your dedicated virtual account.',
+            ];
+        }
+
         // Ensure customer is registered on provider if not already
         if (! $customer->provider_customer_id) {
-            $customerRes = $this->createCustomer($customer, $phone);
+            $customerRes = $this->createCustomer($customer, $customerPhone);
             if ($customerRes['status'] !== 'success') {
                 if (($customerRes['code'] ?? '') === 'provider_unavailable') {
                     return $customerRes;
@@ -686,7 +704,9 @@ class FinityPayService
         }
 
         $bankPartner = config('services.finitypay.bank_partner');
-        $payload = [];
+        $payload = [
+            'account_name' => "Korak/{$fullName}",
+        ];
 
         if (is_string($bankPartner) && trim($bankPartner) !== '') {
             $payload['bank_partner'] = trim($bankPartner);
@@ -700,6 +720,7 @@ class FinityPayService
         } else {
             $payload['first_name'] = $customer->first_name ?: $customer->username;
             $payload['last_name'] = $customer->last_name ?: $customer->username;
+            $payload['customer_name'] = $fullName;
             $payload['email'] = $customer->email;
             $payload['phone'] = $customerPhone;
         }
@@ -734,12 +755,44 @@ class FinityPayService
                 $status = (string) ($bankAccount['status'] ?? $data['status'] ?? 'active');
                 $providerAccountId = isset($data['id']) ? (string) $data['id'] : (isset($data['uuid']) ? (string) $data['uuid'] : (isset($data['account_id']) ? (string) $data['account_id'] : null));
 
-                // Save customer provider UUID if returned inline
+                // Guard against upstream returning a virtual account belonging to a different customer
                 if (isset($data['customer']) && is_array($data['customer'])) {
+                    $providerEmail = strtolower(trim((string) ($data['customer']['email'] ?? '')));
+                    if ($providerEmail !== '' && $providerEmail !== strtolower(trim($customer->email))) {
+                        Log::error('FinityPay returned virtual account for a different customer email', [
+                            'expected_customer_id' => $customer->id,
+                            'expected_email' => $customer->email,
+                            'provider_email' => $providerEmail,
+                            'account_number' => $accountNumber,
+                            'account_name' => $accountName,
+                        ]);
+
+                        return [
+                            'status' => 'error',
+                            'code' => 'account_mismatch',
+                            'message' => 'Unable to verify virtual account ownership. Please contact support.',
+                        ];
+                    }
+
                     $custUuid = (string) ($data['customer']['uuid'] ?? $data['customer']['id'] ?? '');
                     if ($custUuid !== '' && ! $customer->provider_customer_id) {
                         $customer->update(['provider_customer_id' => $custUuid]);
                     }
+                }
+
+                // Prevent assigning an account number that already belongs to another Korak customer
+                if ($accountNumber !== '' && CustomerVirtualAccount::where('account_number', $accountNumber)->where('customer_id', '!=', $customer->id)->exists()) {
+                    Log::error('FinityPay returned duplicate virtual account number owned by another customer', [
+                        'expected_customer_id' => $customer->id,
+                        'account_number' => $accountNumber,
+                        'account_name' => $accountName,
+                    ]);
+
+                    return [
+                        'status' => 'error',
+                        'code' => 'account_mismatch',
+                        'message' => 'Virtual account number collision detected. Please contact support.',
+                    ];
                 }
 
                 /** @var CustomerVirtualAccount $account */

@@ -932,7 +932,7 @@ class AdminCustomerController extends Controller
         $wallet = $walletService->getOrCreateWallet($customer);
         $phone = $customer->phone_number ?: $customer->phone;
 
-        $res = $finityPayService->createVirtualAccount($customer, $wallet, $phone);
+        $res = $finityPayService->createVirtualAccount($customer, $wallet, $phone, forceRefresh: true);
 
         if (($res['status'] ?? '') === 'success') {
             $accNumber = $res['data']['account_number'] ?? 'Virtual Account';
