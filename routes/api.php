@@ -19,12 +19,14 @@ use App\Http\Controllers\Api\V1\Profile\SecurityActivityController;
 use App\Http\Controllers\Api\V1\Profile\SessionController;
 use App\Http\Controllers\Api\V1\Sms\SmsController;
 use App\Http\Controllers\Api\V1\Support\SupportTicketController;
+use App\Http\Controllers\Api\V1\Vpn\VpnController;
 use App\Http\Controllers\Api\V1\Wallet\DepositController;
 use App\Http\Controllers\Api\V1\Wallet\FundingController;
 use App\Http\Controllers\Api\V1\Wallet\VirtualAccountController;
 use App\Http\Controllers\Api\V1\Wallet\WalletController;
 use App\Http\Controllers\Api\V1\Webhooks\FinityPayWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\SmsWebhookController;
+use App\Http\Controllers\Api\V1\Webhooks\VpnWebhookController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Middleware\EnsureSmsServiceActive;
 use Illuminate\Support\Facades\Route;
@@ -156,6 +158,24 @@ Route::prefix('v1')
         Route::post('webhooks/finitypay', FinityPayWebhookController::class)->name('webhooks.finitypay');
         Route::post('webhooks/sms', SmsWebhookController::class)->name('webhooks.sms');
         Route::match(['get', 'head'], 'webhooks/sms', [SmsWebhookController::class, 'ping'])->name('webhooks.sms.ping');
+        Route::post('webhooks/vpn/{provider?}', VpnWebhookController::class)->name('webhooks.vpn');
+        Route::match(['get', 'head'], 'webhooks/vpn/{provider?}', [VpnWebhookController::class, 'ping'])->name('webhooks.vpn.ping');
+
+        // VPN Subscriptions & Encrypted Logs
+        Route::prefix('vpn')
+            ->name('vpn.')
+            ->group(function (): void {
+                Route::get('plans', [VpnController::class, 'plans'])->name('plans');
+
+                Route::middleware('auth:customer')->group(function (): void {
+                    Route::post('orders', [VpnController::class, 'store'])
+                        ->middleware('throttle:transactions')
+                        ->name('orders.store');
+                    Route::get('orders', [VpnController::class, 'index'])->name('orders.index');
+                    Route::get('orders/{reference}', [VpnController::class, 'show'])->name('orders.show');
+                    Route::post('orders/{reference}/reveal', [VpnController::class, 'reveal'])->name('orders.reveal');
+                });
+            });
 
         // Instant Virtual SMS Number Activations
         Route::prefix('sms')

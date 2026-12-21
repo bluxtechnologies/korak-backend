@@ -74,6 +74,13 @@
                 </a>
             </li>
 
+            <li class="side-nav-item {{ request()->routeIs('admin.vpn*') ? 'active' : '' }}">
+                <a href="{{ route('admin.vpn.index') }}" class="side-nav-link {{ request()->routeIs('admin.vpn*') ? 'active' : '' }}">
+                    <span class="menu-icon"><i class="ti ti-shield-lock"></i></span>
+                    <span class="menu-text"> VPN &amp; Logs </span>
+                </a>
+            </li>
+
             <li class="side-nav-title mt-2">System & Maintenance</li>
 
             <li class="side-nav-item {{ request()->routeIs('admin.failed-jobs*') ? 'active' : '' }}">

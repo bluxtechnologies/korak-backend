@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminServiceController;
 use App\Http\Controllers\Admin\AdminSmsController;
 use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Admin\AdminVpnController;
 use App\Http\Controllers\Api\V1\Webhooks\FinityPayWebhookController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Middleware\EnsureSuperAdmin;
@@ -142,6 +143,25 @@ Route::prefix('admininistator')->group(function (): void {
             Route::post('test-connection', [AdminSmsController::class, 'testConnection'])->name('test-connection');
             Route::post('{activation}/sync', [AdminSmsController::class, 'sync'])->name('sync');
             Route::post('{activation}/cancel', [AdminSmsController::class, 'cancel'])->name('cancel');
+        });
+
+        // VPN & Encrypted Stock Management
+        Route::prefix('vpn')->name('admin.vpn.')->group(function (): void {
+            Route::get('/', [AdminVpnController::class, 'index'])->name('index');
+            Route::post('orders/{order}/sync', [AdminVpnController::class, 'sync'])->name('orders.sync');
+            Route::post('orders/{order}/refund', [AdminVpnController::class, 'refund'])->name('orders.refund');
+
+            Route::get('plans', [AdminVpnController::class, 'plans'])->name('plans');
+            Route::post('plans', [AdminVpnController::class, 'storePlan'])->name('plans.store');
+            Route::post('plans/{plan}/toggle', [AdminVpnController::class, 'togglePlan'])->name('plans.toggle');
+
+            Route::get('stock', [AdminVpnController::class, 'stock'])->name('stock');
+            Route::post('stock', [AdminVpnController::class, 'storeStock'])->name('stock.store');
+            Route::post('stock/{stockItem}/disable', [AdminVpnController::class, 'disableStock'])->name('stock.disable');
+
+            Route::get('settings', [AdminVpnController::class, 'settings'])->name('settings');
+            Route::put('settings', [AdminVpnController::class, 'updateSettings'])->name('settings.update');
+            Route::post('test-connection', [AdminVpnController::class, 'testConnection'])->name('test-connection');
         });
 
         // Admin Users Management (SuperAdmin Only)

@@ -63,4 +63,14 @@ return [
         'timeout' => (int) env('SMS_PROVIDER_TIMEOUT', 25),
     ],
 
+    'vpn' => [
+        'driver' => env('VPN_PROVIDER_DRIVER', 'aggregator_v1'),
+        'environment' => env('VPN_PROVIDER_ENV', 'sandbox'),
+        'base_url' => rtrim((string) env('VPN_PROVIDER_BASE_URL', 'https://api.ddboost.com'), '/'),
+        'api_key' => env('VPN_PROVIDER_API_KEY'),
+        'signing_secret' => env('VPN_PROVIDER_SIGNING_SECRET'),
+        'webhook_secret' => env('VPN_PROVIDER_WEBHOOK_SECRET'),
+        'timeout' => (int) env('VPN_PROVIDER_TIMEOUT', 25),
+    ],
+
 ];

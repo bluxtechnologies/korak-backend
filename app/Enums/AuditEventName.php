@@ -44,4 +44,13 @@ enum AuditEventName: string
     case SMS_ACTIVATION_PURCHASED = 'sms.activation_purchased';
     case SMS_ACTIVATION_COMPLETED = 'sms.activation_completed';
     case SMS_ACTIVATION_CANCELLED = 'sms.activation_cancelled';
+
+    // VPN & Deliverable events (Roadmap B18)
+    case VPN_ORDER_CREATED = 'vpn.order_created';
+    case VPN_ORDER_COMPLETED = 'vpn.order_completed';
+    case VPN_ORDER_FAILED = 'vpn.order_failed';
+    case VPN_ORDER_REFUNDED = 'vpn.order_refunded';
+    case VPN_DELIVERABLE_REVEALED = 'vpn.deliverable_revealed';
+    case VPN_STOCK_ADDED = 'vpn.stock_added';
+    case VPN_SETTINGS_UPDATED = 'vpn.settings_updated';
 }
