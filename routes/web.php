@@ -179,5 +179,14 @@ Route::prefix('admininistator')->group(function (): void {
                 Route::post('{admin}/send-password-reset', [AdminUserController::class, 'sendPasswordReset'])->name('send-password-reset');
                 Route::delete('{admin}', [AdminUserController::class, 'destroy'])->name('destroy');
             });
+
+        // System Maintenance (SuperAdmin Only - useful when shell access is unavailable)
+        Route::middleware(EnsureSuperAdmin::class)
+            ->prefix('system')
+            ->name('admin.system.')
+            ->group(function (): void {
+                Route::post('migrate', [AdminDashboardController::class, 'migrate'])->name('migrate');
+                Route::post('optimize-clear', [AdminDashboardController::class, 'optimizeClear'])->name('optimize-clear');
+            });
     });
 });

@@ -84,3 +84,20 @@ it('allows admin to save dynamic VPN provider settings and test connection', fun
             ],
         ]);
 });
+
+it('allows super admin to trigger migrations and cache clear from dashboard without shell', function (): void {
+    $superAdmin = Admin::factory()->superAdmin()->create();
+    $regularAdmin = Admin::factory()->create();
+
+    $this->actingAs($regularAdmin, 'admin')
+        ->post(route('admin.system.migrate'))
+        ->assertStatus(403);
+
+    $this->actingAs($superAdmin, 'admin')
+        ->post(route('admin.system.migrate'))
+        ->assertRedirect();
+
+    $this->actingAs($superAdmin, 'admin')
+        ->post(route('admin.system.optimize-clear'))
+        ->assertRedirect();
+});

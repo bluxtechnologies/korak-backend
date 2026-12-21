@@ -107,4 +107,43 @@
         </div>
     </div>
 </div>
+
+@if(session('success'))
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="ti ti-circle-check fs-18 me-2"></i> {{ session('success') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
+@if($admin && $admin->isSuperAdmin())
+    <div class="row mt-2">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <h5 class="card-title mb-0">System Maintenance (SuperAdmin)</h5>
+                    <span class="badge bg-light text-muted">No-Shell Deployment Tools</span>
+                </div>
+                <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <p class="text-muted mb-0 fs-13">
+                        After pulling new updates on the server, run pending database migrations and clear application caches here.
+                    </p>
+                    <div class="d-flex gap-2">
+                        <form method="POST" action="{{ route('admin.system.migrate') }}" onsubmit="return confirm('Run pending database migrations now?');">
+                            @csrf
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <i class="ti ti-database-import me-1"></i> Run Pending Migrations
+                            </button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.system.optimize-clear') }}">
+                            @csrf
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                <i class="ti ti-broom me-1"></i> Clear Caches
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+@endif
 @endsection
