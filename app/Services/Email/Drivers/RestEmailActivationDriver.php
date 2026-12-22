@@ -338,7 +338,7 @@ class RestEmailActivationDriver implements EmailProviderContract
         return Http::timeout($this->settings->getTimeout())
             ->acceptJson()
             ->withHeaders([
-                'Authorization' => 'Bearer '.$apiKey,
+                'Authorization' => 'ApiKey '.$apiKey,
                 'Content-Type' => 'application/json',
             ]);
     }
