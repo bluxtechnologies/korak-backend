@@ -207,6 +207,8 @@ Route::prefix('admininistator')->group(function (): void {
             ->prefix('system')
             ->name('admin.system.')
             ->group(function (): void {
+                Route::get('logs', [AdminDashboardController::class, 'logs'])->name('logs');
+                Route::post('logs/clear', [AdminDashboardController::class, 'clearLogs'])->name('logs.clear');
                 Route::post('migrate', [AdminDashboardController::class, 'migrate'])->name('migrate');
                 Route::post('optimize-clear', [AdminDashboardController::class, 'optimizeClear'])->name('optimize-clear');
             });

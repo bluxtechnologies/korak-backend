@@ -111,6 +111,13 @@
                         <span class="menu-text"> Admins </span>
                     </a>
                 </li>
+
+                <li class="side-nav-item {{ request()->routeIs('admin.system.logs*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.system.logs') }}" class="side-nav-link {{ request()->routeIs('admin.system.logs*') ? 'active' : '' }}">
+                        <span class="menu-icon"><i class="ti ti-terminal-2"></i></span>
+                        <span class="menu-text"> System Logs </span>
+                    </a>
+                </li>
             @endif
 
             <li class="side-nav-title mt-2">Account</li>
