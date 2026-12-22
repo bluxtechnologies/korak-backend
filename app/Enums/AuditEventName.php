@@ -45,6 +45,13 @@ enum AuditEventName: string
     case SMS_ACTIVATION_COMPLETED = 'sms.activation_completed';
     case SMS_ACTIVATION_CANCELLED = 'sms.activation_cancelled';
 
+    // Disposable email activation & configuration events
+    case EMAIL_SETTINGS_UPDATED = 'email.settings_updated';
+    case EMAIL_ACTIVATION_PURCHASED = 'email.activation_purchased';
+    case EMAIL_ACTIVATION_COMPLETED = 'email.activation_completed';
+    case EMAIL_ACTIVATION_CANCELLED = 'email.activation_cancelled';
+    case EMAIL_ACTIVATION_REORDERED = 'email.activation_reordered';
+
     // VPN & Deliverable events (Roadmap B18)
     case VPN_ORDER_CREATED = 'vpn.order_created';
     case VPN_ORDER_COMPLETED = 'vpn.order_completed';

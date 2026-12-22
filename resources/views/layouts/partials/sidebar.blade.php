@@ -74,6 +74,13 @@
                 </a>
             </li>
 
+            <li class="side-nav-item {{ request()->routeIs('admin.emails*') ? 'active' : '' }}">
+                <a href="{{ route('admin.emails.index') }}" class="side-nav-link {{ request()->routeIs('admin.emails*') ? 'active' : '' }}">
+                    <span class="menu-icon"><i class="ti ti-mail-bolt"></i></span>
+                    <span class="menu-text"> Disposable Emails </span>
+                </a>
+            </li>
+
             <li class="side-nav-item {{ request()->routeIs('admin.vpn*') ? 'active' : '' }}">
                 <a href="{{ route('admin.vpn.index') }}" class="side-nav-link {{ request()->routeIs('admin.vpn*') ? 'active' : '' }}">
                     <span class="menu-icon"><i class="ti ti-shield-lock"></i></span>

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminCustomerController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminEmailController;
 use App\Http\Controllers\Admin\AdminServiceController;
 use App\Http\Controllers\Admin\AdminSmsController;
 use App\Http\Controllers\Admin\AdminUserController;
@@ -16,6 +17,7 @@ use App\Notifications\DeviceVerifiedNotification;
 use App\Notifications\LockoutNotification;
 use App\Notifications\PasswordChangedNotification;
 use App\Notifications\ResetPasswordNotification;
+use App\Notifications\WelcomeNotification;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -77,6 +79,16 @@ if (app()->environment('local')) {
             );
 
             return $notification->toMail($customer)->render();
+        });
+
+        Route::get('welcome', function () {
+            $customer = new Customer([
+                'username' => 'alice',
+                'first_name' => 'Alice',
+                'email' => 'alice@example.com',
+            ]);
+
+            return (new WelcomeNotification)->toMail($customer)->render();
         });
     });
 }
@@ -143,6 +155,16 @@ Route::prefix('admininistator')->group(function (): void {
             Route::post('test-connection', [AdminSmsController::class, 'testConnection'])->name('test-connection');
             Route::post('{activation}/sync', [AdminSmsController::class, 'sync'])->name('sync');
             Route::post('{activation}/cancel', [AdminSmsController::class, 'cancel'])->name('cancel');
+        });
+
+        // Disposable Email Activations & Provider Configuration
+        Route::prefix('emails')->name('admin.emails.')->group(function (): void {
+            Route::get('/', [AdminEmailController::class, 'index'])->name('index');
+            Route::get('settings', [AdminEmailController::class, 'settings'])->name('settings');
+            Route::put('settings', [AdminEmailController::class, 'updateSettings'])->name('settings.update');
+            Route::post('test-connection', [AdminEmailController::class, 'testConnection'])->name('test-connection');
+            Route::post('{activation}/sync', [AdminEmailController::class, 'sync'])->name('sync');
+            Route::post('{activation}/cancel', [AdminEmailController::class, 'cancel'])->name('cancel');
         });
 
         // VPN & Encrypted Stock Management

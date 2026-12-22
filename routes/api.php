@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\Auth\ResetPasswordController;
 use App\Http\Controllers\Api\V1\Auth\TrustedDeviceController;
 use App\Http\Controllers\Api\V1\Auth\VerifyDeviceController;
 use App\Http\Controllers\Api\V1\Bills\BillController;
+use App\Http\Controllers\Api\V1\Email\EmailController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Profile\ChangePasswordController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Api\V1\Webhooks\FinityPayWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\SmsWebhookController;
 use App\Http\Controllers\Api\V1\Webhooks\VpnWebhookController;
 use App\Http\Controllers\ServiceController;
+use App\Http\Middleware\EnsureEmailServiceActive;
 use App\Http\Middleware\EnsureSmsServiceActive;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -200,6 +202,33 @@ Route::prefix('v1')
                     Route::get('activations/{reference}', [SmsController::class, 'show'])->name('activations.show');
                     Route::post('activations/{reference}/finish', [SmsController::class, 'finish'])->name('activations.finish');
                     Route::post('activations/{reference}/cancel', [SmsController::class, 'cancel'])->name('activations.cancel');
+                });
+            });
+
+        // Instant Disposable Email Activations
+        Route::prefix('emails')
+            ->name('emails.')
+            ->group(function (): void {
+                Route::middleware(EnsureEmailServiceActive::class)->group(function (): void {
+                    Route::get('domains', [EmailController::class, 'domains'])->name('domains');
+                });
+
+                Route::middleware('auth:customer')->group(function (): void {
+                    Route::middleware(EnsureEmailServiceActive::class)->group(function (): void {
+                        Route::post('activations', [EmailController::class, 'store'])
+                            ->middleware('throttle:transactions')
+                            ->name('activations.store');
+                        Route::post('activations/batch', [EmailController::class, 'storeBatch'])
+                            ->middleware('throttle:transactions')
+                            ->name('activations.batch');
+                        Route::post('activations/{reference}/reorder', [EmailController::class, 'reorder'])
+                            ->middleware('throttle:transactions')
+                            ->name('activations.reorder');
+                    });
+
+                    Route::get('activations', [EmailController::class, 'index'])->name('activations.index');
+                    Route::get('activations/{reference}', [EmailController::class, 'show'])->name('activations.show');
+                    Route::post('activations/{reference}/cancel', [EmailController::class, 'cancel'])->name('activations.cancel');
                 });
             });
 
