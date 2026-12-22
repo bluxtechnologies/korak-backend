@@ -488,6 +488,10 @@ it('processes incoming SMS webhooks from whitelisted IPs and rejects unauthorize
     $activation->refresh();
     expect($activation->status)->toBe(SmsActivationStatus::COMPLETED);
     expect($activation->sms_code)->toBe('774411');
+
+    // SMS webhook endpoint strictly requires POST; health check lives on /ping
+    $this->getJson('/api/v1/webhooks/sms')->assertStatus(405);
+    $this->getJson(route('api.v1.webhooks.sms.ping'))->assertOk()->assertJson(['status' => 'ok']);
 });
 
 it('allows admin to configure provider credentials, FX margin, and test live balance', function (): void {
