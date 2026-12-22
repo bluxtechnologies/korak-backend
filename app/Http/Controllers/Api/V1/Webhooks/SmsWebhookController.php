@@ -21,16 +21,24 @@ class SmsWebhookController extends Controller
     ): JsonResponse {
         $allowedIps = $settings->getAllowedWebhookIps();
         $clientIp = (string) $request->ip();
+        $requestId = $request->header('X-Request-ID');
 
-        Log::info('Incoming SMS webhook request', [
+        Log::info('[Webhook Trace 2/4] Reached SmsWebhookController::__invoke', [
+            'request_id' => $requestId,
             'ip' => $clientIp,
+            'ips' => $request->ips(),
+            'allowed_ips' => $allowedIps,
             'method' => $request->method(),
             'user_agent' => $request->userAgent(),
-            'payload_keys' => array_keys($request->all()),
+            'payload' => $request->all(),
         ]);
 
         if ($allowedIps !== [] && ! in_array($clientIp, $allowedIps, true)) {
-            Log::warning('Rejected SMS webhook from unauthorized IP', ['ip' => $clientIp]);
+            Log::warning('[Webhook Trace 2b] Rejected SMS webhook from unauthorized IP', [
+                'request_id' => $requestId,
+                'ip' => $clientIp,
+                'allowed_ips' => $allowedIps,
+            ]);
 
             return response()->json([
                 'status' => 'error',
@@ -40,7 +48,14 @@ class SmsWebhookController extends Controller
 
         $payload = $request->all();
 
-        $smsService->handleIncomingWebhook($payload);
+        $activation = $smsService->handleIncomingWebhook($payload);
+
+        Log::info('[Webhook Trace 3/4] Processed SmsWebhookController::__invoke', [
+            'request_id' => $requestId,
+            'matched_activation_id' => $activation?->id,
+            'matched_reference' => $activation?->reference,
+            'activation_status' => $activation?->status->value,
+        ]);
 
         // Return 200 promptly per provider specification so deliveries are acknowledged
         return response()->json([
@@ -51,8 +66,14 @@ class SmsWebhookController extends Controller
     /**
      * Health-check ping endpoint for webhook URL verification.
      */
-    public function ping(): JsonResponse
+    public function ping(Request $request): JsonResponse
     {
+        Log::info('[Webhook Trace 2/4] Reached SmsWebhookController::ping', [
+            'request_id' => $request->header('X-Request-ID'),
+            'ip' => $request->ip(),
+            'method' => $request->method(),
+        ]);
+
         return response()->json([
             'status' => 'ok',
             'message' => 'SMS webhook listener is active.',

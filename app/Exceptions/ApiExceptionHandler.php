@@ -73,6 +73,15 @@ final class ApiExceptionHandler
         }
 
         if ($e instanceof MethodNotAllowedHttpException) {
+            Log::warning('API MethodNotAllowedHttpException', [
+                'request_id' => $request->header('X-Request-ID'),
+                'method' => $request->method(),
+                'url' => $request->fullUrl(),
+                'ip' => $request->ip(),
+                'headers' => $e->getHeaders(),
+                'message' => $e->getMessage(),
+            ]);
+
             $response = ApiResponse::error(
                 message: 'Method not allowed.',
                 code: 'method_not_allowed',
@@ -106,6 +115,19 @@ final class ApiExceptionHandler
 
         if ($e instanceof HttpExceptionInterface) {
             $status = $e->getStatusCode();
+
+            if (config('app.debug') || $request->is('api/v1/webhooks/*') || $request->is('webhooks/*')) {
+                Log::warning('API HttpExceptionInterface', [
+                    'request_id' => $request->header('X-Request-ID'),
+                    'status' => $status,
+                    'method' => $request->method(),
+                    'url' => $request->fullUrl(),
+                    'ip' => $request->ip(),
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+
             $code = match ($status) {
                 400 => 'bad_request',
                 409 => 'conflict',
