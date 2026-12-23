@@ -20,20 +20,27 @@ class SmsWebhookController extends Controller
         SmsSettingsService $settings,
     ): JsonResponse {
         $allowedIps = $settings->getAllowedWebhookIps();
+        $webhookSecret = $settings->getWebhookSecret();
+        $relayHeaderSecret = (string) $request->header('X-Webhook-Relay-Secret', '');
         $clientIp = (string) $request->ip();
         $requestId = $request->header('X-Request-ID');
+        $relayAuthorized = $webhookSecret !== null
+            && $relayHeaderSecret !== ''
+            && hash_equals($webhookSecret, $relayHeaderSecret);
 
         Log::info('[Webhook Trace 2/4] Reached SmsWebhookController::__invoke', [
             'request_id' => $requestId,
             'ip' => $clientIp,
             'ips' => $request->ips(),
             'allowed_ips' => $allowedIps,
+            'relay_authorized' => $relayAuthorized,
+            'source_ip_header' => $request->header('X-Webhook-Source-Ip'),
             'method' => $request->method(),
             'user_agent' => $request->userAgent(),
             'payload' => $request->all(),
         ]);
 
-        if ($allowedIps !== [] && ! in_array($clientIp, $allowedIps, true)) {
+        if (! $relayAuthorized && $allowedIps !== [] && ! in_array($clientIp, $allowedIps, true)) {
             Log::warning('[Webhook Trace 2b] Rejected SMS webhook from unauthorized IP', [
                 'request_id' => $requestId,
                 'ip' => $clientIp,

@@ -109,6 +109,8 @@ class AdminSmsController extends Controller
             'legacy_url' => ['required', 'url', 'max:255'],
             'api_key' => ['nullable', 'string', 'max:255'],
             'webhook_ips' => ['nullable', 'string', 'max:500'],
+            'webhook_secret' => ['nullable', 'string', 'max:255'],
+            'clear_webhook_secret' => ['nullable', 'boolean'],
             'fx_rate' => ['required', 'numeric', 'min:1', 'max:100000'],
             'markup_percent' => ['required', 'numeric', 'min:0', 'max:1000'],
             'flat_fee_ngn' => ['nullable', 'numeric', 'min:0', 'max:100000'],

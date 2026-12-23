@@ -315,6 +315,15 @@ class SmsActivationService
             );
         }
 
+        // If upstream already cancelled the activation, refund if not already refunded
+        if (! empty($otpResult['cancelled'])) {
+            try {
+                return $this->cancelAndRefund($activation, forceAdmin: true);
+            } catch (Throwable) {
+                // Keep existing state if already handled or ineligible
+            }
+        }
+
         // If expired without receiving an OTP, cancel upstream and refund the customer wallet
         if ($activation->expires_at && $activation->expires_at->isPast() && $activation->sms_code === null) {
             try {

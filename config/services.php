@@ -56,6 +56,7 @@ return [
         'legacy_url' => (string) env('SMS_PROVIDER_LEGACY_URL', 'https://hero-sms.com/stubs/handler_api.php'),
         'api_key' => env('SMS_PROVIDER_API_KEY'),
         'allowed_webhook_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('SMS_PROVIDER_WEBHOOK_IPS', '84.32.223.53,185.138.88.87'))))),
+        'webhook_secret' => env('SMS_PROVIDER_WEBHOOK_SECRET'),
         'fx_rate' => (float) env('SMS_FX_RATE', 1600),
         'markup_percent' => (float) env('SMS_MARKUP_PERCENT', 25),
         'flat_fee_ngn' => (float) env('SMS_FLAT_FEE_NGN', 0),

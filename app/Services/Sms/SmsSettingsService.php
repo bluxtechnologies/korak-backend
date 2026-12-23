@@ -18,6 +18,8 @@ class SmsSettingsService
 
     public const KEY_WEBHOOK_IPS = 'sms_provider_webhook_ips';
 
+    public const KEY_WEBHOOK_SECRET = 'sms_provider_webhook_secret';
+
     public const KEY_FX_RATE = 'sms_fx_rate';
 
     public const KEY_MARKUP_PERCENT = 'sms_markup_percent';
@@ -135,6 +137,36 @@ class SmsSettingsService
     }
 
     /**
+     * Retrieve the optional shared secret used by a Cloudflare Worker / webhook relay.
+     */
+    public function getWebhookSecret(): ?string
+    {
+        $stored = Setting::getValue(self::KEY_WEBHOOK_SECRET);
+
+        if (is_string($stored) && trim($stored) !== '') {
+            try {
+                $decrypted = Crypt::decryptString($stored);
+
+                return trim($decrypted) !== '' ? trim($decrypted) : null;
+            } catch (Throwable) {
+                return trim($stored) !== '' ? trim($stored) : null;
+            }
+        }
+
+        $envSecret = config('services.sms.webhook_secret');
+
+        return is_string($envSecret) && trim($envSecret) !== '' ? trim($envSecret) : null;
+    }
+
+    /**
+     * Determine whether a webhook relay secret is configured.
+     */
+    public function hasWebhookSecret(): bool
+    {
+        return filled($this->getWebhookSecret());
+    }
+
+    /**
      * Get the configured USD to NGN exchange rate.
      */
     public function getFxRate(): float
@@ -234,6 +266,12 @@ class SmsSettingsService
         if (! empty($data['api_key']) && is_string($data['api_key'])) {
             Setting::setValue(self::KEY_API_KEY, Crypt::encryptString(trim($data['api_key'])));
         }
+
+        if (! empty($data['clear_webhook_secret'])) {
+            Setting::setValue(self::KEY_WEBHOOK_SECRET, '');
+        } elseif (! empty($data['webhook_secret']) && is_string($data['webhook_secret'])) {
+            Setting::setValue(self::KEY_WEBHOOK_SECRET, Crypt::encryptString(trim($data['webhook_secret'])));
+        }
     }
 
     /**
@@ -250,6 +288,7 @@ class SmsSettingsService
             'has_api_key' => $this->hasApiKey(),
             'masked_api_key' => $this->getMaskedApiKey(),
             'webhook_ips' => implode(', ', $this->getAllowedWebhookIps()),
+            'has_webhook_secret' => $this->hasWebhookSecret(),
             'fx_rate' => $this->getFxRate(),
             'markup_percent' => $this->getMarkupPercent(),
             'flat_fee_ngn' => $this->getFlatFeeNgn(),

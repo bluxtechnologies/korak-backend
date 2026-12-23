@@ -122,7 +122,7 @@
                                        class="form-control"
                                        value="{{ old('webhook_ips', $config['webhook_ips']) }}"
                                        placeholder="84.32.223.53, 185.138.88.87">
-                                <span class="text-muted fs-11">Comma-separated whitelist IPs for incoming SMS webhook security.</span>
+                                <span class="text-muted fs-11">Comma-separated whitelist IPs for direct webhook calls.</span>
                             </div>
                             <div class="col-md-4">
                                 <label for="timeout" class="form-label fs-13 fw-semibold">Timeout (Seconds)</label>
@@ -136,12 +136,36 @@
                             </div>
                         </div>
 
+                        <div class="mt-3">
+                            <label for="webhook_secret" class="form-label fs-13 fw-semibold">
+                                Webhook Relay Secret (Cloudflare Worker)
+                                @if(!empty($config['has_webhook_secret']))
+                                    <span class="badge bg-success-subtle text-success ms-1">Configured</span>
+                                @else
+                                    <span class="badge bg-secondary-subtle text-secondary ms-1">Optional</span>
+                                @endif
+                            </label>
+                            <input type="password"
+                                   id="webhook_secret"
+                                   name="webhook_secret"
+                                   class="form-control"
+                                   placeholder="{{ !empty($config['has_webhook_secret']) ? 'Leave blank to keep existing relay secret' : 'Optional shared secret sent via X-Webhook-Relay-Secret' }}"
+                                   autocomplete="new-password">
+                            @if(!empty($config['has_webhook_secret']))
+                                <div class="form-check mt-1">
+                                    <input class="form-check-input" type="checkbox" name="clear_webhook_secret" value="1" id="clear_webhook_secret">
+                                    <label class="form-check-label fs-11 text-muted" for="clear_webhook_secret">Clear relay secret</label>
+                                </div>
+                            @endif
+                            <span class="text-muted fs-11">Requests with a matching <code>X-Webhook-Relay-Secret</code> header bypass the IP check cleanly for Cloudflare Worker relays.</span>
+                        </div>
+
                         <hr class="my-3">
 
-                        <div class="bg-light p-3 rounded">
-                            <div class="fs-12 fw-semibold text-dark mb-1">Your Incoming SMS Webhook URL:</div>
+                        <div class="bg-light p-3 rounded mb-3">
+                            <div class="fs-12 fw-semibold text-dark mb-1">Your Direct SMS Webhook URL:</div>
                             <code class="fs-12 text-primary user-select-all">{{ $webhookUrl }}</code>
-                            <div class="text-muted fs-11 mt-1">Paste this HTTPS endpoint in your provider webhook settings for instant push OTP delivery.</div>
+                            <div class="text-muted fs-11 mt-1">If your hosting WAF drops <code>Go-http-client/1.1</code>, deploy the Cloudflare Worker script from <code>infra/cloudflare/sms-webhook-relay.js</code> and paste the Worker URL into HeroSMS instead.</div>
                         </div>
                     </div>
                 </div>

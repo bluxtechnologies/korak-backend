@@ -415,6 +415,18 @@ class RestActivationDriver implements SmsProviderContract
                     ]);
 
                 $stubJson = $stubResponse->json();
+                $stubBody = trim((string) $stubResponse->body());
+
+                if (config('app.debug')) {
+                    Log::debug('SMS OTP poll response trace', [
+                        'activation_id' => $providerActivationId,
+                        'otp_last_status' => $response->status(),
+                        'otp_list_status' => $listResponse->status(),
+                        'status_v2_status' => $stubResponse->status(),
+                        'status_v2_body' => substr($stubBody, 0, 500),
+                    ]);
+                }
+
                 if ($stubResponse->successful() && is_array($stubJson)) {
                     $candidate = $stubJson['data'] ?? $stubJson['sms'] ?? null;
                     if (is_array($candidate)) {
@@ -422,10 +434,19 @@ class RestActivationDriver implements SmsProviderContract
                         if ($parsed !== null) {
                             return $parsed;
                         }
+                    } elseif (is_string($candidate) && trim($candidate) !== '') {
+                        return [
+                            'status' => 'success',
+                            'received' => true,
+                            'sms_code' => trim($candidate),
+                            'sms_text' => trim($candidate),
+                            'received_at' => now()->toIso8601String(),
+                            'phone_from' => null,
+                        ];
                     }
                 }
 
-                // Fallback 3: check plain-text legacy stub getStatus endpoint ("STATUS_OK:123456")
+                // Fallback 3: check plain-text legacy stub getStatus endpoint ("STATUS_OK:123456" / "STATUS_WAIT_RETRY:123456")
                 $statusBody = trim((string) Http::timeout($this->settings->getTimeout())
                     ->get($this->settings->getLegacyUrl(), [
                         'api_key' => $apiKey,
@@ -433,18 +454,35 @@ class RestActivationDriver implements SmsProviderContract
                         'id' => $providerActivationId,
                     ])->body());
 
-                if (str_starts_with($statusBody, 'STATUS_OK:')) {
-                    $code = trim(substr($statusBody, strlen('STATUS_OK:')));
-                    if ($code !== '') {
-                        return [
-                            'status' => 'success',
-                            'received' => true,
-                            'sms_code' => $code,
-                            'sms_text' => $code,
-                            'received_at' => now()->toIso8601String(),
-                            'phone_from' => null,
-                        ];
+                if (config('app.debug')) {
+                    Log::debug('SMS getStatus poll trace', [
+                        'activation_id' => $providerActivationId,
+                        'get_status_body' => substr($statusBody, 0, 300),
+                    ]);
+                }
+
+                foreach (['STATUS_OK:', 'STATUS_WAIT_RETRY:'] as $prefix) {
+                    if (str_starts_with($statusBody, $prefix)) {
+                        $code = trim(substr($statusBody, strlen($prefix)));
+                        if ($code !== '') {
+                            return [
+                                'status' => 'success',
+                                'received' => true,
+                                'sms_code' => $code,
+                                'sms_text' => $code,
+                                'received_at' => now()->toIso8601String(),
+                                'phone_from' => null,
+                            ];
+                        }
                     }
+                }
+
+                if ($statusBody === 'STATUS_CANCEL' || $stubBody === 'STATUS_CANCEL') {
+                    return [
+                        'status' => 'success',
+                        'received' => false,
+                        'cancelled' => true,
+                    ];
                 }
             }
 

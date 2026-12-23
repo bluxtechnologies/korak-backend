@@ -180,6 +180,17 @@ class SmsController extends Controller
         $perPage = min(max(1, (int) $request->query('per_page', 15)), 100);
         $paginator = $query->paginate($perPage);
 
+        $syncedCount = 0;
+        $paginator->getCollection()->transform(function (SmsActivation $activation) use (&$syncedCount): SmsActivation {
+            if ($activation->status->isOpen() && $syncedCount < 5) {
+                $syncedCount++;
+
+                return $this->smsService->syncOtp($activation);
+            }
+
+            return $activation;
+        });
+
         $transformed = $paginator->through(
             fn (SmsActivation $activation): array => (new SmsActivationResource($activation))->resolve($request)
         );

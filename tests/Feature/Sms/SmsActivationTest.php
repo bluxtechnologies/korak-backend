@@ -544,3 +544,95 @@ it('allows admin to configure provider credentials, FX margin, and test live bal
             'balance_formatted' => '$9.65',
         ]);
 });
+
+it('auto-syncs open activations on index poll and accepts authenticated Cloudflare Worker relay webhooks', function (): void {
+    $customer = Customer::factory()->create();
+    $activation = SmsActivation::create([
+        'customer_id' => $customer->id,
+        'reference' => 'SMS-RELAY-01',
+        'provider' => 'rest_v1',
+        'provider_activation_id' => '88224466',
+        'service_code' => 'tg',
+        'service_name' => 'Telegram',
+        'country_id' => 6,
+        'country_name' => 'Indonesia',
+        'phone_number' => '628199999999',
+        'provider_cost_usd' => 0.15,
+        'fx_rate' => 1600,
+        'markup_percent' => 25,
+        'amount_kobo' => 30000,
+        'currency' => 'NGN',
+        'status' => SmsActivationStatus::WAITING_SMS,
+    ]);
+
+    Http::fake([
+        'https://provider.example.test/api/v1/activations/88224466/otp/last' => Http::response(['data' => null], 404),
+        'https://provider.example.test/api/v1/activations/88224466/otp' => Http::response(['data' => []], 200),
+        'https://provider.example.test/stubs/handler_api.php*action=getStatusV2*' => Http::response('STATUS_WAIT_CODE', 200),
+        'https://provider.example.test/stubs/handler_api.php*action=getStatus*' => Http::response('STATUS_WAIT_RETRY:554433', 200),
+    ]);
+
+    // Index endpoint auto-syncs open activations and returns received code
+    $this->actingAs($customer, 'customer')
+        ->getJson(route('api.v1.sms.activations.index'))
+        ->assertOk()
+        ->assertJsonPath('data.0.status', 'completed')
+        ->assertJsonPath('data.0.sms_code', '554433');
+
+    // Create a second waiting activation for Worker relay test
+    $activation2 = SmsActivation::create([
+        'customer_id' => $customer->id,
+        'reference' => 'SMS-RELAY-02',
+        'provider' => 'rest_v1',
+        'provider_activation_id' => '99335577',
+        'service_code' => 'wa',
+        'service_name' => 'WhatsApp',
+        'country_id' => 6,
+        'country_name' => 'Indonesia',
+        'phone_number' => '628188888888',
+        'provider_cost_usd' => 0.15,
+        'fx_rate' => 1600,
+        'markup_percent' => 25,
+        'amount_kobo' => 30000,
+        'currency' => 'NGN',
+        'status' => SmsActivationStatus::WAITING_SMS,
+    ]);
+
+    $admin = Admin::factory()->create();
+    $this->actingAs($admin, 'admin')
+        ->put(route('admin.sms.settings.update'), [
+            'driver' => 'rest_v1',
+            'base_url' => 'https://provider.example.test/api/v1',
+            'legacy_url' => 'https://provider.example.test/stubs/handler_api.php',
+            'webhook_ips' => '84.32.223.53',
+            'webhook_secret' => 'cf_relay_secret_xyz999',
+            'fx_rate' => 1600,
+            'markup_percent' => 25,
+        ])
+        ->assertRedirect(route('admin.sms.settings'));
+
+    // Non-whitelisted edge IP with wrong secret is still rejected with 403
+    $this->withServerVariables(['REMOTE_ADDR' => '172.64.0.10'])
+        ->postJson(route('api.v1.webhooks.sms'), [
+            'activationId' => 99335577,
+            'code' => '112233',
+        ], ['X-Webhook-Relay-Secret' => 'wrong_secret'])
+        ->assertStatus(403);
+
+    // Non-whitelisted Cloudflare edge IP with matching X-Webhook-Relay-Secret succeeds
+    $this->withServerVariables(['REMOTE_ADDR' => '172.64.0.10'])
+        ->postJson(route('api.v1.webhooks.sms'), [
+            'activationId' => 99335577,
+            'code' => '667788',
+            'text' => 'WhatsApp code 667788',
+            'phoneFrom' => 'WhatsApp',
+        ], [
+            'X-Webhook-Relay-Secret' => 'cf_relay_secret_xyz999',
+            'X-Webhook-Source-Ip' => '84.32.223.53',
+        ])
+        ->assertOk()
+        ->assertJson(['status' => 'ok']);
+
+    expect($activation2->fresh()->status)->toBe(SmsActivationStatus::COMPLETED);
+    expect($activation2->fresh()->sms_code)->toBe('667788');
+});
