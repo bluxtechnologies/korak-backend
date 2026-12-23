@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Auth\RegisterRequest;
 use App\Http\Resources\Api\V1\CustomerResource;
 use App\Models\Customer;
+use App\Notifications\WelcomeNotification;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\JsonResponse;
@@ -53,6 +54,8 @@ final class RegisterController extends Controller
         ]);
 
         event(new Registered($customer));
+
+        $customer->notify(new WelcomeNotification);
 
         $this->auditLogger->log(
             event: AuditEventName::AUTH_REGISTERED,

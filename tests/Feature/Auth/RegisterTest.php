@@ -1,16 +1,19 @@
 <?php
 
 use App\Models\Customer;
+use App\Notifications\WelcomeNotification;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
 it('registers a new customer and returns 201 with customer resource per Doc 06', function (): void {
     Event::fake([Registered::class]);
+    Notification::fake();
 
     $payload = [
         'username' => 'johndoe',
@@ -61,12 +64,16 @@ it('registers a new customer and returns 201 with customer resource per Doc 06',
         return $event->user instanceof Customer && $event->user->id === $customer->id;
     });
 
+    // Verify WelcomeNotification was sent to the newly registered customer
+    Notification::assertSentTo($customer, WelcomeNotification::class);
+
     // Verify correlation header
     expect($response->headers->has('X-Request-ID'))->toBeTrue();
 });
 
 it('registers a new customer using phone_number and name without username, auto-generating username', function (): void {
     Event::fake([Registered::class]);
+    Notification::fake();
 
     $payload = [
         'name' => 'Collins Okeke',
@@ -111,6 +118,15 @@ it('registers a new customer using phone_number and name without username, auto-
         ->and($customer->phone_number)->toBe('+2348012345678')
         ->and($customer->username)->not->toBeEmpty()
         ->and(Hash::check('Secret123!', $customer->password))->toBeTrue();
+
+    Notification::assertSentTo($customer, WelcomeNotification::class, function (WelcomeNotification $notification) use ($customer): bool {
+        $mail = $notification->toMail($customer);
+        $rendered = (string) $mail->render();
+
+        return $mail->subject === 'Welcome to Korak Digitals!'
+            && str_contains($rendered, 'Welcome to Korak Digitals, Collins!')
+            && str_contains($rendered, $customer->username);
+    });
 });
 
 it('fails validation when required fields are missing', function (): void {
