@@ -4,6 +4,7 @@ namespace App\Services\Email;
 
 use App\Models\Setting;
 use App\Services\Sms\SmsSettingsService;
+use App\Services\Vpn\VpnSettingsService;
 use Illuminate\Support\Facades\Crypt;
 use Throwable;
 
@@ -30,6 +31,7 @@ class EmailSettingsService
      */
     public function __construct(
         protected SmsSettingsService $smsSettings,
+        protected VpnSettingsService $vpnSettings,
     ) {}
 
     /**
@@ -45,7 +47,15 @@ class EmailSettingsService
     }
 
     /**
-     * Get the REST API base URL without trailing slash (falls back to shared REST v1 base URL).
+     * Get the provider environment ('sandbox' or 'live') for aggregator drivers.
+     */
+    public function getEnvironment(): string
+    {
+        return $this->vpnSettings->getEnvironment();
+    }
+
+    /**
+     * Get the REST API base URL without trailing slash.
      */
     public function getBaseUrl(): string
     {
@@ -54,11 +64,15 @@ class EmailSettingsService
             return rtrim(trim($val), '/');
         }
 
+        if ($this->getDriver() === 'aggregator_v1') {
+            return $this->vpnSettings->getBaseUrl();
+        }
+
         return $this->smsSettings->getBaseUrl();
     }
 
     /**
-     * Retrieve the decrypted API key (falls back to shared REST v1 API key if not overridden).
+     * Retrieve the decrypted API key (falls back to shared VPN/DDBoost or SMS key if not overridden).
      */
     public function getApiKey(): ?string
     {
@@ -74,7 +88,19 @@ class EmailSettingsService
             }
         }
 
+        if ($this->getDriver() === 'aggregator_v1') {
+            return $this->vpnSettings->getApiKey();
+        }
+
         return $this->smsSettings->getApiKey();
+    }
+
+    /**
+     * Retrieve the request signing secret (shared with VPN/DDBoost for aggregator_v1).
+     */
+    public function getSigningSecret(): ?string
+    {
+        return $this->vpnSettings->getSigningSecret();
     }
 
     /**
@@ -166,6 +192,18 @@ class EmailSettingsService
     public function convertUsdToKobo(float $usdCost): int
     {
         $baseNgn = max(0.0, $usdCost) * $this->getFxRate();
+        $markedUpNgn = $baseNgn * (1 + ($this->getMarkupPercent() / 100)) + $this->getFlatFeeNgn();
+        $finalNgn = max($this->getMinPriceNgn(), $markedUpNgn);
+
+        return (int) (ceil($finalNgn) * 100);
+    }
+
+    /**
+     * Convert provider NGN cost (for NGN-native gateways like DDBoost) to customer NGN amount in kobo.
+     */
+    public function convertNgnToKobo(float $ngnCost): int
+    {
+        $baseNgn = max(0.0, $ngnCost);
         $markedUpNgn = $baseNgn * (1 + ($this->getMarkupPercent() / 100)) + $this->getFlatFeeNgn();
         $finalNgn = max($this->getMinPriceNgn(), $markedUpNgn);
 

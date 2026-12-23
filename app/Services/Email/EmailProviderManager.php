@@ -3,6 +3,7 @@
 namespace App\Services\Email;
 
 use App\Contracts\EmailProviderContract;
+use App\Services\Email\Drivers\AggregatorV1EmailDriver;
 use App\Services\Email\Drivers\RestEmailActivationDriver;
 use InvalidArgumentException;
 
@@ -23,6 +24,7 @@ class EmailProviderManager
         $driver = $name ?: $this->settings->getDriver();
 
         return match ($driver) {
+            'aggregator_v1' => app(AggregatorV1EmailDriver::class),
             'rest_v1' => app(RestEmailActivationDriver::class),
             default => throw new InvalidArgumentException("Unsupported email provider driver [{$driver}]."),
         };
@@ -36,7 +38,8 @@ class EmailProviderManager
     public function availableDrivers(): array
     {
         return [
-            'rest_v1' => 'REST v1 Email Gateway (Shared / Default)',
+            'aggregator_v1' => 'Aggregator REST v1 (DDBoost — Shares VPN Key)',
+            'rest_v1' => 'REST v1 Email Gateway (HeroSMS / USD)',
         ];
     }
 }

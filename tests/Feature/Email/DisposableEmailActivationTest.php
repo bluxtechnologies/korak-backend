@@ -19,6 +19,7 @@ uses(RefreshDatabase::class);
 beforeEach(function (): void {
     Cache::flush();
 
+    Setting::setValue(EmailSettingsService::KEY_DRIVER, 'rest_v1', 'string', 'email');
     Setting::setValue(SmsSettingsService::KEY_BASE_URL, 'https://api.example-gateway.test/v1', 'string', 'sms');
     Setting::setValue(SmsSettingsService::KEY_API_KEY, Crypt::encryptString('test_api_key_123'), 'encrypted', 'sms');
     Setting::setValue(EmailSettingsService::KEY_FX_RATE, '1600', 'float', 'email');

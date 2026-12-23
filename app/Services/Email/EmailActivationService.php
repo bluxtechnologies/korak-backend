@@ -56,8 +56,11 @@ class EmailActivationService
                 continue;
             }
 
-            $costUsd = (float) ($row['cost'] ?? 0);
-            $priceKobo = $this->settings->convertUsdToKobo($costUsd);
+            $rawCost = (float) ($row['cost'] ?? 0);
+            $currency = strtoupper((string) ($row['currency'] ?? 'USD'));
+            $priceKobo = $currency === 'NGN'
+                ? $this->settings->convertNgnToKobo($rawCost)
+                : $this->settings->convertUsdToKobo($rawCost);
 
             $priced[] = [
                 'name' => (string) $row['name'],
@@ -548,10 +551,11 @@ class EmailActivationService
             );
         }
 
-        $costUsd = (float) $matched['cost'];
-        $effectiveMaxPriceUsd = $maxPriceUsd !== null && $maxPriceUsd > 0 ? $maxPriceUsd : $costUsd;
+        $rawCost = (float) $matched['cost'];
+        $currency = strtoupper((string) ($matched['currency'] ?? 'USD'));
+        $effectiveMaxPriceUsd = $maxPriceUsd !== null && $maxPriceUsd > 0 ? $maxPriceUsd : $rawCost;
 
-        if ($costUsd > $effectiveMaxPriceUsd) {
+        if ($currency === 'USD' && $rawCost > $effectiveMaxPriceUsd) {
             throw new EmailActivationException(
                 message: 'Current domain price exceeds your maximum allowed price.',
                 errorCode: 'max_price_exceeded',
@@ -559,10 +563,14 @@ class EmailActivationService
             );
         }
 
+        $amountKobo = $currency === 'NGN'
+            ? $this->settings->convertNgnToKobo($rawCost)
+            : $this->settings->convertUsdToKobo($rawCost);
+
         return [
-            'cost_usd' => $costUsd,
+            'cost_usd' => $rawCost,
             'max_price_usd' => $effectiveMaxPriceUsd,
-            'amount_kobo' => $this->settings->convertUsdToKobo($costUsd),
+            'amount_kobo' => $amountKobo,
         ];
     }
 
