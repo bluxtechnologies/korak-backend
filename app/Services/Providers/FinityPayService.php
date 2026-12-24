@@ -335,22 +335,50 @@ class FinityPayService
             $payload['package_code'] = $params['package_code'];
         }
 
+        Log::info('FinityPay payBill request', [
+            'url' => $baseUrl.'/bills/pay',
+            'payload' => $payload,
+        ]);
+
         try {
             $response = Http::timeout($timeout)->withHeaders($headers)->post($baseUrl.'/bills/pay', $payload);
+            $body = $response->json();
 
             if ($response->successful()) {
-                return $response->json() ?? [];
+                Log::info('FinityPay payBill response', [
+                    'http_status' => $response->status(),
+                    'service_code' => $payload['service_code'],
+                    'package_code' => $payload['package_code'] ?? null,
+                    'customer_identifier' => $payload['customer_identifier'],
+                    'amount' => $payload['amount'],
+                    'body' => is_array($body) ? $body : $response->body(),
+                ]);
+
+                return is_array($body) ? $body : [];
             }
 
-            $body = $response->json();
+            Log::warning('FinityPay payBill non-success response', [
+                'http_status' => $response->status(),
+                'service_code' => $payload['service_code'],
+                'package_code' => $payload['package_code'] ?? null,
+                'customer_identifier' => $payload['customer_identifier'],
+                'amount' => $payload['amount'],
+                'body' => is_array($body) ? $body : $response->body(),
+            ]);
 
             return [
                 'status' => 'error',
-                'message' => $body['message'] ?? 'Bill payment failed with provider.',
+                'message' => is_array($body) ? ($body['message'] ?? 'Bill payment failed with provider.') : 'Bill payment failed with provider.',
                 'error_data' => $body,
             ];
         } catch (Exception $e) {
-            Log::error('FinityPay payBill exception', ['message' => $e->getMessage()]);
+            Log::error('FinityPay payBill exception', [
+                'service_code' => $payload['service_code'],
+                'package_code' => $payload['package_code'] ?? null,
+                'customer_identifier' => $payload['customer_identifier'],
+                'amount' => $payload['amount'],
+                'message' => $e->getMessage(),
+            ]);
 
             return [
                 'status' => 'error',

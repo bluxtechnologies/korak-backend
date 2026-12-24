@@ -231,11 +231,13 @@ it('successfully processes bill payment and debits customer wallet', function ()
     // Wallet balance should now be 25,000 kobo (250.00 NGN)
     expect($wallet->fresh()->balance)->toBe(25000);
 
-    // Bill order record exists in DB
+    // Bill order record exists in DB with raw provider response saved in metadata
     $billOrder = BillOrder::where('customer_id', $customer->id)->first();
     expect($billOrder)->not->toBeNull()
         ->and($billOrder->status)->toBe('completed')
-        ->and($billOrder->token)->toBe('TOKEN-1234567890');
+        ->and($billOrder->token)->toBe('TOKEN-1234567890')
+        ->and($billOrder->metadata)->toHaveKey('provider_response')
+        ->and($billOrder->metadata['provider_response']['data']['token'])->toBe('TOKEN-1234567890');
 });
 
 it('automatically refunds wallet if provider reports immediate failure', function (): void {

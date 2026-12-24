@@ -104,12 +104,16 @@ class BillService
                 : [];
 
             $status = strtolower((string) ($resData['status'] ?? $providerRes['status'] ?? ''));
+            $updatedMetadata = array_merge($billOrder->metadata ?? [], [
+                'provider_response' => $providerRes,
+            ]);
 
             if ($status === 'success') {
                 $billOrder->update([
                     'status' => 'completed',
                     'provider_reference' => $resData['provider_reference'] ?? $resData['reference'] ?? null,
                     'token' => $resData['token'] ?? null,
+                    'metadata' => $updatedMetadata,
                     'processed_at' => now(),
                 ]);
 
@@ -120,6 +124,7 @@ class BillService
                 $billOrder->update([
                     'status' => 'processing',
                     'provider_reference' => $resData['provider_reference'] ?? $resData['reference'] ?? null,
+                    'metadata' => $updatedMetadata,
                 ]);
 
                 return $billOrder->fresh() ?? $billOrder;
@@ -140,7 +145,7 @@ class BillService
 
             $billOrder->update([
                 'status' => 'failed',
-                'metadata' => array_merge($billOrder->metadata ?? [], [
+                'metadata' => array_merge($updatedMetadata, [
                     'error' => $providerRes['message'] ?? 'Provider execution failed',
                 ]),
                 'processed_at' => now(),
