@@ -685,17 +685,22 @@ class RestActivationDriver implements SmsProviderContract
      */
     public function parseIncomingWebhook(array $payload): ?array
     {
-        $activationId = $payload['activationId'] ?? $payload['activation_id'] ?? null;
+        $activationId = $payload['activationId'] ?? $payload['activation_id'] ?? $payload['id'] ?? null;
         if ($activationId === null || $activationId === '') {
             return null;
         }
 
+        $code = $payload['code'] ?? $payload['smsCode'] ?? $payload['otp'] ?? null;
+        $text = $payload['text'] ?? $payload['smsText'] ?? $payload['message'] ?? null;
+        $phoneFrom = $payload['phoneFrom'] ?? $payload['phone_from'] ?? null;
+        $receivedAt = $payload['receivedAt'] ?? $payload['received_at'] ?? null;
+
         return [
             'provider_activation_id' => (string) $activationId,
-            'sms_code' => isset($payload['code']) ? (string) $payload['code'] : null,
-            'sms_text' => isset($payload['text']) ? (string) $payload['text'] : null,
-            'phone_from' => isset($payload['phoneFrom']) ? (string) $payload['phoneFrom'] : null,
-            'received_at' => isset($payload['receivedAt']) ? (string) $payload['receivedAt'] : null,
+            'sms_code' => $code !== null && trim((string) $code) !== '' ? trim((string) $code) : null,
+            'sms_text' => $text !== null && trim((string) $text) !== '' ? trim((string) $text) : null,
+            'phone_from' => $phoneFrom !== null && trim((string) $phoneFrom) !== '' ? trim((string) $phoneFrom) : null,
+            'received_at' => $receivedAt !== null && trim((string) $receivedAt) !== '' ? trim((string) $receivedAt) : null,
         ];
     }
 

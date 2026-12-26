@@ -84,6 +84,55 @@
         </div>
     </div>
 
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+            <h5 class="card-title mb-0">Recent Incoming SMS Webhooks (Live Feed — Ignores LOG_LEVEL)</h5>
+            <span class="badge bg-info-subtle text-info">Last {{ count($recentWebhooks ?? []) }} Deliveries</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Time</th>
+                        <th>Status</th>
+                        <th>Origin / Relay</th>
+                        <th>Provider ID</th>
+                        <th>Code</th>
+                        <th>Outcome / Reason</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($recentWebhooks ?? [] as $hook)
+                        <tr>
+                            <td class="small text-muted">{{ $hook['time'] ?? '—' }}</td>
+                            <td>
+                                <span class="badge {{ ($hook['http_status'] ?? 0) === 200 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }}">
+                                    HTTP {{ $hook['http_status'] ?? '?' }}
+                                </span>
+                            </td>
+                            <td class="small">
+                                <div>IP: <code>{{ $hook['ip'] ?? '?' }}</code></div>
+                                @if (!empty($hook['source_ip']))
+                                    <div class="text-muted">Src: <code>{{ $hook['source_ip'] }}</code></div>
+                                @endif
+                                <span class="badge {{ !empty($hook['relay_authorized']) ? 'bg-success-subtle text-success' : 'bg-light text-muted' }}">
+                                    {{ !empty($hook['relay_authorized']) ? 'Relay Secret OK' : 'Direct / No Secret' }}
+                                </span>
+                            </td>
+                            <td class="small font-monospace">{{ $hook['activation_id'] ?? '—' }}</td>
+                            <td class="small font-monospace">{{ $hook['code'] ?? '—' }}</td>
+                            <td class="small">{{ $hook['outcome'] ?? '—' }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="text-center py-3 text-muted small">No incoming SMS webhooks recorded since last cache clear.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h5 class="card-title mb-0">Recent Log Entries (Newest First)</h5>

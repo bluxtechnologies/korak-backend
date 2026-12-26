@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Api\V1\Webhooks\SmsWebhookController;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\CustomerVirtualAccount;
@@ -9,6 +10,7 @@ use App\Models\Wallet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
@@ -87,9 +89,11 @@ class AdminDashboardController extends Controller
         }
 
         $smsWebhookRoute = Route::getRoutes()->getByName('api.v1.webhooks.sms');
+        $recentWebhooks = Cache::get(SmsWebhookController::RECENT_WEBHOOKS_CACHE_KEY, []);
 
         return view('admin.system.logs', [
             'lines' => array_reverse($lines),
+            'recentWebhooks' => is_array($recentWebhooks) ? $recentWebhooks : [],
             'filter' => $filter,
             'fileSizeKb' => $fileSizeKb,
             'appEnv' => (string) config('app.env'),
